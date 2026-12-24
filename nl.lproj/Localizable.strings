@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Alleen de naam die in WQ Files wordt getoond, verandert. Laat leeg om de oorspronkelijke naam weer te tonen.";
 "Save to Files…" = "Bewaar in Bestanden…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Weggelaten: %lu. Deze onderdelen konden niet worden gelezen, of zijn links of speciale bestanden.";
+"Run Lab Experiments" = "Laboratoriumexperimenten uitvoeren";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Onderzoekt hoe ver de sandbox-ontsnappingen reiken buiten de gebruikelijke mappen";
+"The lab didn't finish in time. The part that ran is in the Log." = "Het laboratorium is niet op tijd voltooid. Het uitgevoerde deel staat in het logboek.";
+"Running lab" = "Laboratorium wordt uitgevoerd";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "De sandbox-ontsnappingen worden onderzocht. Dit kan enkele minuten duren; het rapport wordt opgeslagen in het logboek en in een bestand in de datamap van de app.";
+"Lab finished" = "Laboratorium voltooid";

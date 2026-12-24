@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Hanya nama yang dipaparkan dalam WQ Files berubah. Biarkan kosong untuk memaparkan semula nama asal.";
 "Save to Files…" = "Simpan ke Fail…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Ditinggalkan: %lu. Item ini tidak dapat dibaca, atau merupakan pautan atau fail khas.";
+"Run Lab Experiments" = "Jalankan eksperimen makmal";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Menyiasat sejauh mana pelarian sandbox mencapai di luar folder biasa";
+"The lab didn't finish in time. The part that ran is in the Log." = "Makmal tidak selesai tepat pada masanya. Bahagian yang berjalan ada di Log.";
+"Running lab" = "Menjalankan makmal";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "Memeriksa pelarian sandbox. Ini mungkin mengambil masa beberapa minit; laporan disimpan dalam Log dan dalam fail dalam folder data apl.";
+"Lab finished" = "Makmal selesai";

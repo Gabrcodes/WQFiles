@@ -149,7 +149,7 @@ WQHotdogServiceState wq_hotdog_probe_service(NSTimeInterval *_Nullable seconds, 
 // the token consumed. Returns the handle (>= 0) or a negative code like
 // wq_hotdog_token (-2 no connection, -4 no carrier/daemon refused, -5 token
 // could not be consumed). *outPath gets the resolved path when non-NULL.
-int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item, NSString **_Nullable outPath);
+int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item, NSString *_Nullable *_Nullable outPath);
 
 // The inode of a path through the same walk wq_hotdog_token uses (lstat
 // first, then granting each directory from the data-volume boot root).
@@ -164,17 +164,17 @@ void wq_hotdog_lab_release(int64_t handle);
 
 // Whether a FileProvider carrier is available. *outBlob gets the opaque
 // provider blob prefix used in forged identifiers (may be NULL).
-BOOL wq_hotdog_lab_carrier(NSString **_Nullable outBlob);
+BOOL wq_hotdog_lab_carrier(NSString *_Nullable *_Nullable outBlob);
 
 // Connect to the Shortcuts XPC service (like wq_hotdog_available, but the
 // failure reason goes to *outError instead of the status string).
-BOOL wq_hotdog_lab_connect(NSString **_Nullable outError);
+BOOL wq_hotdog_lab_connect(NSString *_Nullable *_Nullable outError);
 
 // The plain-bookmark route for an arbitrary path: bookmark it locally, let
 // the daemon resolve it and consume the token. Returns the handle (>= 0) or
 // a negative code (-4 bookmark/resolve failed, -5 token didn't open the
 // path), with the reason in *outError when non-NULL.
-int64_t wq_hotdog_lab_plain(NSString *path, NSString **_Nullable outError);
+int64_t wq_hotdog_lab_plain(NSString *path, NSString *_Nullable *_Nullable outError);
 
 NS_ASSUME_NONNULL_END
 

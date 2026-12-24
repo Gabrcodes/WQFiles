@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "WQ Files에 표시되는 이름만 변경됩니다. 원래 이름을 다시 표시하려면 비워 두세요.";
 "Save to Files…" = "파일에 저장…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "제외됨: %lu. 읽을 수 없거나 링크 또는 특수 파일인 항목입니다.";
+"Run Lab Experiments" = "실험실 테스트 실행";
+"Probe what the sandbox escapes reach beyond the usual folders" = "샌드박스 탈출이 일반 폴더를 넘어 어디까지 닿는지 탐지합니다";
+"The lab didn't finish in time. The part that ran is in the Log." = "실험실이 제시간에 끝나지 않았습니다. 실행된 부분은 로그에 있습니다.";
+"Running lab" = "실험 실행 중";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "샌드박스 탈출을 탐지하는 중입니다. 몇 분 정도 걸릴 수 있습니다. 보고서는 로그와 앱 데이터 폴더의 파일에 저장됩니다.";
+"Lab finished" = "실험 완료";

@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Mijenja se samo naziv prikazan u aplikaciji WQ Files. Ostavite ga praznim da se ponovno prikaže izvorni naziv.";
 "Save to Files…" = "Spremi u Datoteke…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Izostavljeno: %lu. Te stavke nije bilo moguće pročitati ili su poveznice ili posebne datoteke.";
+"Run Lab Experiments" = "Pokreni laboratorijske eksperimente";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Ispituje koliko daleko bijegovi iz sandboxa dosežu izvan uobičajenih mapa";
+"The lab didn't finish in time. The part that ran is in the Log." = "Laboratorij nije završio na vrijeme. Pokrenuti dio nalazi se u Zapisniku.";
+"Running lab" = "Laboratorij se pokreće";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "Provjeravaju se bijegovi iz sandboxa. To može potrajati nekoliko minuta; izvještaj se sprema u Zapisnik i u datoteku u mapi podataka aplikacije.";
+"Lab finished" = "Laboratorij dovršen";

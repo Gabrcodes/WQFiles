@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "केवल WQ Files में दिखने वाला नाम बदलता है। मूल नाम फिर से दिखाने के लिए इसे खाली छोड़ें।";
 "Save to Files…" = "फ़ाइल में सेव करें…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "छोड़े गए: %lu। इन आइटम को पढ़ा नहीं जा सका, या ये लिंक या विशेष फ़ाइलें हैं।";
+"Run Lab Experiments" = "लैब प्रयोग चलाएँ";
+"Probe what the sandbox escapes reach beyond the usual folders" = "जाँचता है कि सैंडबॉक्स से निकलने वाले रास्ते सामान्य फ़ोल्डरों से परे कहाँ तक पहुँचते हैं";
+"The lab didn't finish in time. The part that ran is in the Log." = "लैब समय पर पूरी नहीं हुई। जो हिस्सा चला वह लॉग में है।";
+"Running lab" = "लैब चल रही है";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "सैंडबॉक्स से निकलने के रास्ते जाँचे जा रहे हैं। इसमें कुछ मिनट लग सकते हैं; रिपोर्ट लॉग में और ऐप के डेटा फ़ोल्डर की एक फ़ाइल में सहेजी जाती है।";
+"Lab finished" = "लैब पूरी हुई";

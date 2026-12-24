@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "เปลี่ยนเฉพาะชื่อที่แสดงใน WQ Files เว้นว่างไว้เพื่อแสดงชื่อเดิมอีกครั้ง";
 "Save to Files…" = "บันทึกไปยังแอปไฟล์…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "ไม่ได้รวม: %lu รายการเหล่านี้อ่านไม่ได้ หรือเป็นลิงก์หรือไฟล์พิเศษ";
+"Run Lab Experiments" = "เรียกใช้การทดลองในแล็บ";
+"Probe what the sandbox escapes reach beyond the usual folders" = "ตรวจสอบว่าการหลุดออกจากแซนด์บ็อกซ์เข้าถึงได้ไกลแค่ไหนนอกเหนือจากโฟลเดอร์ปกติ";
+"The lab didn't finish in time. The part that ran is in the Log." = "แล็บทำงานไม่เสร็จทันเวลา ส่วนที่ทำงานไปแล้วอยู่ในบันทึก";
+"Running lab" = "กำลังเรียกใช้แล็บ";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "กำลังตรวจสอบการหลุดออกจากแซนด์บ็อกซ์ อาจใช้เวลาสองสามนาที รายงานจะถูกบันทึกไว้ในบันทึกและในไฟล์ในโฟลเดอร์ข้อมูลของแอป";
+"Lab finished" = "แล็บเสร็จสิ้น";

@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Yalnızca WQ Files'da gösterilen ad değişir. Özgün adı yeniden göstermek için boş bırakın.";
 "Save to Files…" = "Dosyalar'a Kaydet…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Dışarıda bırakılan: %lu. Bu öğeler okunamadı ya da bağlantı veya özel dosya.";
+"Run Lab Experiments" = "Laboratuvar denemelerini çalıştır";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Sanal alan kaçışlarının olağan klasörlerin ötesine ne kadar ulaştığını araştırır";
+"The lab didn't finish in time. The part that ran is in the Log." = "Laboratuvar zamanında tamamlanmadı. Çalışan kısım Günlükte.";
+"Running lab" = "Laboratuvar çalışıyor";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "Sanal alan kaçışları inceleniyor. Bu birkaç dakika sürebilir; rapor Günlüğe ve uygulamanın veri klasöründeki bir dosyaya kaydedilir.";
+"Lab finished" = "Laboratuvar tamamlandı";

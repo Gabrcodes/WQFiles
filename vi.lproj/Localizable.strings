@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Chỉ tên hiển thị trong WQ Files thay đổi. Để trống để hiển thị lại tên gốc.";
 "Save to Files…" = "Lưu vào Tệp…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Đã bỏ qua: %lu. Không thể đọc các mục này, hoặc chúng là liên kết hay tệp đặc biệt.";
+"Run Lab Experiments" = "Chạy thử nghiệm phòng thí nghiệm";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Dò xem các lối thoát khỏi sandbox vươn xa đến đâu ngoài các thư mục thông thường";
+"The lab didn't finish in time. The part that ran is in the Log." = "Phòng thí nghiệm chưa hoàn tất kịp thời. Phần đã chạy nằm trong Nhật ký.";
+"Running lab" = "Đang chạy phòng thí nghiệm";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "Đang dò các lối thoát khỏi sandbox. Việc này có thể mất vài phút; báo cáo được lưu vào Nhật ký và vào một tệp trong thư mục dữ liệu của ứng dụng.";
+"Lab finished" = "Phòng thí nghiệm hoàn tất";

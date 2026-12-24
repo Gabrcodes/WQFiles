@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Променя се само името, показвано в WQ Files. Оставете го празно, за да се показва отново първоначалното име.";
 "Save to Files…" = "Запазване във Файлове…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Пропуснати: %lu. Тези елементи не можаха да бъдат прочетени или са връзки или специални файлове.";
+"Run Lab Experiments" = "Изпълни лабораторните експерименти";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Проверява докъде достигат изходите от пясъчника отвъд обичайните папки";
+"The lab didn't finish in time. The part that ran is in the Log." = "Лабораторията не приключи навреме. Изпълнената част е в дневника.";
+"Running lab" = "Лабораторията се изпълнява";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "Проверяват се изходите от пясъчника. Това може да отнеме няколко минути; отчетът се запазва в дневника и във файл в папката с данни на приложението.";
+"Lab finished" = "Лабораторията завърши";

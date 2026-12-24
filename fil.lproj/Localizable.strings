@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Ang pangalang ipinapakita sa WQ Files lang ang magbabago. Iwanan itong walang laman para ipakita ulit ang orihinal na pangalan.";
 "Save to Files…" = "I-save sa Files…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Hindi isinama: %lu. Hindi mabasa ang mga item na ito, o mga link o espesyal na file ang mga ito.";
+"Run Lab Experiments" = "Patakbuhin ang mga eksperimento sa lab";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Sinusuri kung gaano kalayo umaabot ang mga pagtakas sa sandbox lampas sa karaniwang mga folder";
+"The lab didn't finish in time. The part that ran is in the Log." = "Hindi natapos sa oras ang lab. Ang bahaging tumakbo ay nasa Talaan.";
+"Running lab" = "Pinapatakbo ang lab";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "Sinusuri ang mga pagtakas sa sandbox. Maaaring tumagal ito nang ilang minuto; ang ulat ay nai-save sa Talaan at sa isang file sa data folder ng app.";
+"Lab finished" = "Tapos na ang lab";

@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Muutub ainult WQ Filesis kuvatav nimi. Algse nime uuesti kuvamiseks jätke see tühjaks.";
 "Save to Files…" = "Salvesta Failidesse…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Välja jäetud: %lu. Neid üksusi ei saanud lugeda või on need lingid või erifailid.";
+"Run Lab Experiments" = "Käivita laborikatsed";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Uurib, kui kaugele liivakastist pääsemised ulatuvad tavapärastest kaustadest kaugemale";
+"The lab didn't finish in time. The part that ran is in the Log." = "Labor ei jõudnud õigeks ajaks valmis. Käivitatud osa on logis.";
+"Running lab" = "Labori käitamine";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "Kontrollitakse liivakastist pääsemisi. See võib võtta mõne minuti; aruanne salvestatakse logisse ja faili rakenduse andmekausta.";
+"Lab finished" = "Labor lõpetatud";

@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "WQ Files-இல் காட்டப்படும் பெயர் மட்டுமே மாறும். அசல் பெயரை மீண்டும் காட்ட இதை காலியாக விடவும்.";
 "Save to Files…" = "கோப்புகளில் சேமி…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "விடப்பட்டவை: %lu. இந்த உருப்படிகளைப் படிக்க முடியவில்லை, அல்லது அவை இணைப்புகள் அல்லது சிறப்புக் கோப்புகள்.";
+"Run Lab Experiments" = "ஆய்வக சோதனைகளை இயக்கு";
+"Probe what the sandbox escapes reach beyond the usual folders" = "சாண்ட்பாக்ஸ் தப்பித்தல்கள் வழக்கமான கோப்புறைகளுக்கு அப்பால் எவ்வளவு தூரம் எட்டுகின்றன என்பதை ஆராய்கிறது";
+"The lab didn't finish in time. The part that ran is in the Log." = "ஆய்வகம் நேரத்தில் முடியவில்லை. இயங்கிய பகுதி பதிவில் உள்ளது.";
+"Running lab" = "ஆய்வகம் இயங்குகிறது";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "சாண்ட்பாக்ஸ் தப்பித்தல்கள் பரிசோதிக்கப்படுகின்றன. இதற்குச் சில நிமிடங்கள் ஆகலாம்; அறிக்கை பதிவிலும் பயன்பாட்டின் தரவு கோப்புறையிலுள்ள ஒரு கோப்பிலும் சேமிக்கப்படுகிறது.";
+"Lab finished" = "ஆய்வகம் முடிந்தது";

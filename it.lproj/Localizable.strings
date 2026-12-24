@@ -1487,3 +1487,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Cambia solo il nome mostrato in WQ Files. Lascialo vuoto per mostrare di nuovo il nome originale.";
 "Save to Files…" = "Salva su File…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Esclusi: %lu. Questi elementi non sono leggibili, oppure sono link o file speciali.";
+"Run Lab Experiments" = "Esegui esperimenti del laboratorio";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Verifica fin dove le fughe dalla sandbox arrivano oltre le cartelle abituali";
+"The lab didn't finish in time. The part that ran is in the Log." = "Il laboratorio non è terminato in tempo. La parte eseguita è nel Log.";
+"Running lab" = "Laboratorio in corso";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "Analisi delle fughe dalla sandbox in corso. Può richiedere alcuni minuti; il report viene salvato nel Log e in un file nella cartella dati dell'app.";
+"Lab finished" = "Laboratorio completato";

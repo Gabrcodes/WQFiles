@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Изменится только имя, показываемое в WQ Files. Оставьте поле пустым, чтобы снова показывать исходное имя.";
 "Save to Files…" = "Сохранить в «Файлы»…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Пропущено: %lu. Эти объекты не удалось прочитать, либо это ссылки или специальные файлы.";
+"Run Lab Experiments" = "Запустить лабораторные тесты";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Проверяет, как далеко выходы из песочницы достают за пределы обычных папок";
+"The lab didn't finish in time. The part that ran is in the Log." = "Лаборатория не завершилась вовремя. Выполненная часть находится в журнале.";
+"Running lab" = "Запуск лаборатории";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "Идёт проверка выходов из песочницы. Это может занять несколько минут; отчёт сохраняется в журнале и в файле в папке данных приложения.";
+"Lab finished" = "Лаборатория завершена";

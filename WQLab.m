@@ -9,6 +9,7 @@
 #import "WQLab.h"
 #import "WQHotdog.h"
 #import "WQAccess.h"
+#import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #import <dirent.h>
 #import <sys/utsname.h>
@@ -102,7 +103,7 @@ static void wq_lab_environment(NSMutableArray<NSString *> *lines)
     NSOperatingSystemVersion v = NSProcessInfo.processInfo.operatingSystemVersion;
     NSString *machine = [NSString stringWithUTF8String:u.machine];
     wq_lab_emit(lines, @"INFO device %@ (%@), iOS %ld.%ld.%ld",
-                machine ?: @"?", [NSProcessInfo.processInfo localizedModel] ?: @"?",
+                machine ?: @"?", [UIDevice currentDevice].localizedModel ?: @"?",
                 (long)v.majorVersion, (long)v.minorVersion, (long)v.patchVersion);
 
     NSString *blob = nil;
@@ -370,7 +371,7 @@ NSString *wq_lab_run(NSString **outError)
     // Save the report next to the app's own data, so it survives and can be
     // shared; fall back to the temporary directory when that fails.
     NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *dir = [fm URLsForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask].firstObject.path;
+    NSString *dir = [fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject.path;
     NSDateFormatter *stamp = [NSDateFormatter new];
     stamp.dateFormat = @"yyyyMMdd-HHmmss";
     NSString *name = [NSString stringWithFormat:@"wq-lab-%@.log", [stamp stringFromDate:NSDate.date]];
@@ -378,10 +379,11 @@ NSString *wq_lab_run(NSString **outError)
                                    : [NSTemporaryDirectory() stringByAppendingPathComponent:name];
     wq_lab_emit(lines, @"INFO lab finished in %.0fs: %lu hits, %lu misses, log %@", seconds,
                 (unsigned long)hits, (unsigned long)misses, logPath);
+    NSString *report = [lines componentsJoinedByString:@"\n"];
     NSError *writeError = nil;
-    if (![lines writeToFile:logPath atomically:YES encoding:NSUTF8StringEncoding error:&writeError]) {
+    if (![report writeToFile:logPath atomically:YES encoding:NSUTF8StringEncoding error:&writeError]) {
         logPath = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
-        if (![lines writeToFile:logPath atomically:YES encoding:NSUTF8StringEncoding error:&writeError]) {
+        if (![report writeToFile:logPath atomically:YES encoding:NSUTF8StringEncoding error:&writeError]) {
             wq_log(@"lab: the report could not be saved: %@", writeError);
         }
     }

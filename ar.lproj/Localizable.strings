@@ -1487,3 +1487,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "يتغير الاسم المعروض في WQ Files فقط. اتركه فارغاً لعرض الاسم الأصلي مجدداً.";
 "Save to Files…" = "حفظ في الملفات…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "تم استبعاد: %lu. تعذّرت قراءة هذه العناصر، أو أنها روابط أو ملفات خاصة.";
+"Run Lab Experiments" = "تشغيل تجارب المختبر";
+"Probe what the sandbox escapes reach beyond the usual folders" = "يفحص إلى أي مدى تصل عمليات اختراق الصندوق الرملي خارج المجلدات المعتادة";
+"The lab didn't finish in time. The part that ran is in the Log." = "لم يكتمل المختبر في الوقت المحدد. الجزء الذي تم تشغيله موجود في السجل.";
+"Running lab" = "جارٍ تشغيل المختبر";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "يجري فحص عمليات اختراق الصندوق الرملي. قد يستغرق ذلك بضع دقائق؛ يُحفظ التقرير في السجل وفي ملف داخل مجلد بيانات التطبيق.";
+"Lab finished" = "اكتمل المختبر";

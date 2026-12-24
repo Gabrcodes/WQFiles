@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "只更改在 WQ Files 中显示的名称。留空则恢复显示原名称。";
 "Save to Files…" = "存储到“文件”…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "已略过：%lu 个。这些项目无法读取，或是链接或特殊文件。";
+"Run Lab Experiments" = "运行实验室测试";
+"Probe what the sandbox escapes reach beyond the usual folders" = "探测沙盒逃逸能触及常规文件夹之外的范围";
+"The lab didn't finish in time. The part that ran is in the Log." = "实验未能及时完成。已运行的部分记录在日志中。";
+"Running lab" = "正在运行实验";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "正在探测沙盒逃逸。这可能需要几分钟；报告会保存到日志和应用数据文件夹中的一个文件。";
+"Lab finished" = "实验完成";

@@ -30,6 +30,6 @@ NS_ASSUME_NONNULL_BEGIN
 // counts, the log file path). Blocks on XPC round trips and inode sampling:
 // never on the main thread. *outError gets a reason when the run itself
 // failed (it normally doesn't; individual misses are report lines).
-NSString *wq_lab_run(NSString **_Nullable outError);
+NSString *wq_lab_run(NSString *_Nullable *_Nullable outError);
 
 NS_ASSUME_NONNULL_END

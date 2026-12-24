@@ -1491,3 +1491,9 @@
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Aðeins heitið sem birtist í WQ Files breytist. Hafðu það autt til að birta upprunalega heitið aftur.";
 "Save to Files…" = "Vista í Files…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Sleppt: %lu. Ekki tókst að lesa þessi atriði, eða þau eru tenglar eða sérstakar skrár.";
+"Run Lab Experiments" = "Keyra tilraunir á rannsóknarstofu";
+"Probe what the sandbox escapes reach beyond the usual folders" = "Kannar hversu langt flóttaleiðir úr sandkassanum ná út fyrir venjulegar möppur";
+"The lab didn't finish in time. The part that ran is in the Log." = "Rannsóknin kláraðist ekki í tíma. Hlutinn sem keyrði er í atvikaskránni.";
+"Running lab" = "Keyri tilraunastofu";
+"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder." = "Flóttaleiðir úr sandkassanum eru athugaðar. Þetta getur tekið nokkrar mínútur; skýrslan er vistuð í atvikaskrána og í skrá í gagnamöppu forritsins.";
+"Lab finished" = "Tilraun lokið";
