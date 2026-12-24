@@ -13,6 +13,8 @@
 //      (Containers, the mobile home, /private/var, further);
 //    - a domain sweep: the domain segment of the forged identifier;
 //    - fid sampling: which inode ids LocalStorage resolves, and to what;
+//    - an end-to-end Library/Media test: inode discovery, fid resolve and
+//      open, the path the app itself takes for those roots;
 //    - plain-bookmark probes: paths outside /private/var/mobile;
 //    - mach-service probes: sandbox_check plus a connection attempt for a
 //      list of candidate daemons.

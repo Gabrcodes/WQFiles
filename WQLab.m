@@ -291,6 +291,39 @@ static void wq_lab_fid_sampling(NSMutableArray<NSString *> *lines, CFAbsoluteTim
         wq_lab_emit(lines, @"INFO   fid path %@", path);
 }
 
+// The Photos traversal refuses the mobile Library (4101: outside the
+// provider's sandbox grants), but LocalStorage resolves it by inode — the fid
+// sampling found /private/var/mobile/Library at fid=16. This tests the app's
+// own end-to-end path for it: discover the inode (lstat, else the walk),
+// resolve the fid, and open the grant. If the walk is what fails (the parent
+// /private/var/mobile answers EPERM for its own fid), this shows it per path.
+static void wq_lab_library(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadline)
+{
+    wq_lab_emit(lines, @"== Library and Media via LocalStorage (end to end) ==");
+    NSArray<NSString *> *paths = @[@"/private/var/mobile/Library",
+                                   @"/private/var/mobile/Library/Preferences",
+                                   @"/private/var/mobile/Library/CoreDuet",
+                                   @"/private/var/mobile/Library/Application Support",
+                                   @"/private/var/mobile/Library/Caches",
+                                   @"/private/var/mobile/Media",
+                                   @"/private/var/mobile/Media/DCIM",
+                                   @"/private/var/mobile/Media/Photos"];
+    for (NSString *path in paths) {
+        if (CFAbsoluteTimeGetCurrent() > deadline) {
+            wq_lab_emit(lines, @"INFO Library probes stopped (time budget)");
+            break;
+        }
+        unsigned long long ino = wq_hotdog_lab_inode(path);
+        if (!ino) {
+            wq_lab_emit(lines, @"MISS inode %@ (lstat failed and the walk could not find it)", path);
+            continue;
+        }
+        wq_lab_try(lines, [NSString stringWithFormat:@"fid=%llu %@", ino, path],
+                   @"com.apple.FileProvider.LocalStorage", @"",
+                   [NSString stringWithFormat:@"fid=%llu", ino], path);
+    }
+}
+
 // The plain-bookmark route (no forged identifier): can the daemon resolve a
 // bookmark of a path outside the roots WQ Files uses? The in-tree controls
 // first, then the out-of-tree guesses.
@@ -416,6 +449,7 @@ NSString *wq_lab_run(NSString **outError)
         wq_lab_domains(lines, deadline);
         wq_lab_providers(lines, deadline);
         wq_lab_fid_sampling(lines, deadline);
+        wq_lab_library(lines, deadline);
     }
     wq_lab_plain(lines, deadline);
     wq_lab_mach(lines, deadline);
