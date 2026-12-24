@@ -12,6 +12,8 @@ jobs:
   build:
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 90
+    env:
+      WQ_SKIP_CARRIER_PROBE: "1"
 
     steps:
       - name: Checkout source

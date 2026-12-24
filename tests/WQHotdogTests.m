@@ -219,19 +219,18 @@ static void TestCarrierState(void)
     WQCheck(WQHotdogCarrierStateFrom(NO, NO, YES) == WQHotdogCarrierUnchecked);
     WQCheck(WQHotdogCarrierStateFrom(NO, YES, YES) == WQHotdogCarrierMissing);
     WQCheck(WQHotdogCarrierStateFrom(NO, NO, NO) == WQHotdogCarrierMissing);
-    // The real function: no carrier validated here, and a failed full
-    // search is Missing whatever Mobile Documents holds; reset forgets it.
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:kWQHotdogCarrierPref];
-    wq_hotdog_reset();
-    gHDCarrierSearchFailed = YES;
-    WQCheck(wq_hotdog_carrier_state() == WQHotdogCarrierMissing);
-    WQCheck(!wq_hotdog_has_carrier());
-    wq_hotdog_reset();
-    WQCheck(!gHDCarrierSearchFailed);
-    // The live carrier search reads the iCloud/Mobile Documents area, which
-    // blocks on a CI runner with no login session; skip just that probe there.
-    if (!getenv("WQ_SKIP_CARRIER_PROBE"))
+    // The real function reads the iCloud/Mobile Documents area, which blocks
+    // on a CI runner with no login session; skip the whole live probe there.
+    if (!getenv("WQ_SKIP_CARRIER_PROBE")) {
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:kWQHotdogCarrierPref];
+        wq_hotdog_reset();
+        gHDCarrierSearchFailed = YES;
+        WQCheck(wq_hotdog_carrier_state() == WQHotdogCarrierMissing);
+        WQCheck(!wq_hotdog_has_carrier());
+        wq_hotdog_reset();
+        WQCheck(!gHDCarrierSearchFailed);
         WQCheck(wq_hotdog_carrier_state() != WQHotdogCarrierReady);
+    }
 }
 
 // Review Dec 19: listing names are read like wq_list_each reads them, and
