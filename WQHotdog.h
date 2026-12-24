@@ -169,6 +169,12 @@ void wq_hotdog_lab_release(int64_t handle);
 // provider blob prefix used in forged identifiers (may be NULL).
 BOOL wq_hotdog_lab_carrier(NSString *_Nullable *_Nullable outBlob);
 
+// The carrier's FileProvider identifier record (key 0x2070) exactly as it is
+// on this device — "fp:/<blob>/<provider>/<domain>/<item>" — or nil when
+// there is no carrier. For the lab: it shows what a real identifier looks
+// like, which the forged ones imitate.
+NSString *_Nullable wq_hotdog_lab_carrier_identifier(void);
+
 // Connect to the Shortcuts XPC service (like wq_hotdog_available, but the
 // failure reason goes to *outError instead of the status string).
 BOOL wq_hotdog_lab_connect(NSString *_Nullable *_Nullable outError);

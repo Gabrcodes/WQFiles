@@ -12,7 +12,9 @@
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #import <dirent.h>
+#import <errno.h>
 #import <sys/utsname.h>
+#import <sys/stat.h>
 #import <unistd.h>
 
 // NSXPCConnection's initializer and accessors are marked unavailable on iOS;
@@ -113,6 +115,8 @@ static void wq_lab_environment(NSMutableArray<NSString *> *lines)
     BOOL carrier = wq_hotdog_lab_carrier(&blob);
     wq_lab_emit(lines, @"INFO carrier=%d blob=%@", carrier,
                 blob.length > 24 ? [blob substringToIndex:24] : blob);
+    wq_lab_emit(lines, @"INFO carrier identifier: %@",
+                wq_hotdog_lab_carrier_identifier() ?: @"(none)");
 
     NSString *error = nil;
     BOOL connected = wq_hotdog_lab_connect(&error);
@@ -246,15 +250,28 @@ static void wq_lab_providers(NSMutableArray<NSString *> *lines, CFAbsoluteTime d
     }
 }
 
+// Classify a failed fid resolve. The provider refusing an inode it knows
+// (EPERM) is a wall; "file doesn't exist" (-1005) is a void; anything else
+// is reported as-is. The split tells whether the gaps in the low range are
+// paths the device has but will not grant, or inodes nothing lives on.
+static NSString *wq_lab_fid_class(NSString *error)
+{
+    if ([error hasPrefix:@"NSPOSIXErrorDomain"]) return @"refused";
+    if ([error hasPrefix:@"NSFileProviderErrorDomain -1005"]) return @"missing";
+    return error.length ? error : @"failed";
+}
+
 // LocalStorage resolves fid=<inode> for any inode on the data volume. Sample
 // the low ids (the range the boot-root search probes) and a few sparse high
 // ones, and record what each resolves to: this maps what is reachable beyond
-// the paths WQ Files asks for by name.
+// the paths WQ Files asks for by name. Misses are classified too — the
+// refused ones are the frontier walls, the missing ones empty space.
 static void wq_lab_fid_sampling(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadline)
 {
     wq_lab_emit(lines, @"== fid sampling (LocalStorage) ==");
     NSMutableSet<NSString *> *paths = [NSMutableSet set];
-    NSUInteger hits = 0, probes = 0;
+    NSMutableArray<NSString *> *refused = [NSMutableArray array];
+    NSUInteger hits = 0, probes = 0, missing = 0, other = 0;
     for (unsigned long long i = 1; i <= 96; i++) {
         if (CFAbsoluteTimeGetCurrent() > deadline) {
             wq_lab_emit(lines, @"INFO fid sampling stopped at fid=%llu (time budget)", i);
@@ -262,13 +279,24 @@ static void wq_lab_fid_sampling(NSMutableArray<NSString *> *lines, CFAbsoluteTim
         }
         probes++;
         NSString *resolved = nil;
+        NSString *error = nil;
         int64_t handle = wq_hotdog_lab_resolve_item(@"com.apple.FileProvider.LocalStorage", @"",
-                                                    [NSString stringWithFormat:@"fid=%llu", i], &resolved, NULL);
+                                                    [NSString stringWithFormat:@"fid=%llu", i], &resolved, &error);
         if (handle >= 0) {
             hits++;
             [paths addObject:resolved ?: @"?"];
             wq_lab_emit(lines, @"HIT fid=%llu -> %@", i, resolved);
             wq_hotdog_lab_release(handle);
+            continue;
+        }
+        NSString *klass = wq_lab_fid_class(error);
+        if ([klass isEqualToString:@"refused"]) {
+            [refused addObject:[NSString stringWithFormat:@"%llu", i]];
+        } else if ([klass isEqualToString:@"missing"]) {
+            missing++;
+        } else {
+            other++;
+            wq_lab_emit(lines, @"INFO fid=%llu: %@", i, klass);
         }
     }
     for (NSNumber *n in @[@256, @512, @1024, @4096, @16384, @65536, @262144]) {
@@ -276,17 +304,33 @@ static void wq_lab_fid_sampling(NSMutableArray<NSString *> *lines, CFAbsoluteTim
         unsigned long long i = n.unsignedLongLongValue;
         probes++;
         NSString *resolved = nil;
+        NSString *error = nil;
         int64_t handle = wq_hotdog_lab_resolve_item(@"com.apple.FileProvider.LocalStorage", @"",
-                                                    [NSString stringWithFormat:@"fid=%llu", i], &resolved, NULL);
+                                                    [NSString stringWithFormat:@"fid=%llu", i], &resolved, &error);
         if (handle >= 0) {
             hits++;
             [paths addObject:resolved ?: @"?"];
             wq_lab_emit(lines, @"HIT fid=%llu -> %@", i, resolved);
             wq_hotdog_lab_release(handle);
+            continue;
+        }
+        NSString *klass = wq_lab_fid_class(error);
+        if ([klass isEqualToString:@"refused"]) {
+            [refused addObject:[NSString stringWithFormat:@"%llu", i]];
+        } else if ([klass isEqualToString:@"missing"]) {
+            missing++;
+        } else {
+            other++;
+            wq_lab_emit(lines, @"INFO fid=%llu: %@", i, klass);
         }
     }
-    wq_lab_emit(lines, @"INFO fid sampling: %lu of %lu probes resolved, %lu distinct paths",
-                (unsigned long)hits, (unsigned long)probes, (unsigned long)paths.count);
+    wq_lab_emit(lines, @"INFO fid sampling: %lu of %lu probes resolved, %lu distinct paths; "
+                 @"refused %lu, missing %lu, other %lu",
+                (unsigned long)hits, (unsigned long)probes, (unsigned long)paths.count,
+                (unsigned long)refused.count, (unsigned long)missing, (unsigned long)other);
+    if (refused.count)
+        wq_lab_emit(lines, @"INFO refused (the device has them, the provider will not grant): fid %@",
+                    [refused componentsJoinedByString:@", "]);
     for (NSString *path in [paths.allObjects sortedArrayUsingSelector:@selector(compare:)])
         wq_lab_emit(lines, @"INFO   fid path %@", path);
 }
@@ -324,6 +368,115 @@ static void wq_lab_library(NSMutableArray<NSString *> *lines, CFAbsoluteTime dea
     }
 }
 
+// The LocalStorage namespace covers "any inode on the data volume" (hotd0g
+// README), so paths above the mobile tree may be grantable by inode even
+// where the plain-bookmark route is refused. This tests the app's own door
+// for them: lstat the path, then resolve the inode through LocalStorage. A
+// refusal (EPERM) means the provider knows the inode but will not grant it;
+// -1005 means nothing lives on it.
+static void wq_lab_higher(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadline)
+{
+    wq_lab_emit(lines, @"== above the mobile tree (lstat + fid) ==");
+    NSArray<NSString *> *paths = @[@"/private/var",
+                                   @"/private/var/log",
+                                   @"/private/var/db",
+                                   @"/private/var/db/MobileInstallation",
+                                   @"/private/var/root",
+                                   @"/private/var/containers",
+                                   @"/private/etc",
+                                   @"/usr/lib",
+                                   @"/usr/share",
+                                   @"/System/Library/LaunchDaemons",
+                                   @"/System/Library",
+                                   @"/private/preboot",
+                                   @"/mnt",
+                                   @"/tmp",
+                                   @"/"];
+    for (NSString *path in paths) {
+        if (CFAbsoluteTimeGetCurrent() > deadline) {
+            wq_lab_emit(lines, @"INFO higher probes stopped (time budget)");
+            break;
+        }
+        struct stat st;
+        if (lstat(path.fileSystemRepresentation, &st) != 0) {
+            wq_lab_emit(lines, @"MISS lstat %@ (errno %d)", path, errno);
+            continue;
+        }
+        wq_lab_emit(lines, @"INFO lstat %@ ino=%llu", path, st.st_ino);
+        wq_lab_try(lines, [NSString stringWithFormat:@"fid=%llu %@", st.st_ino, path],
+                   @"com.apple.FileProvider.LocalStorage", @"",
+                   [NSString stringWithFormat:@"fid=%llu", st.st_ino], path);
+    }
+}
+
+// LocalStorage serves fid=<inode>. Do other item forms work — a bare path,
+// or a traversal on top of a resolved fid? Each probe answers one way or the
+// other; a HIT here would open paths without ever needing an inode number.
+static void wq_lab_item_forms(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadline)
+{
+    wq_lab_emit(lines, @"== LocalStorage item forms ==");
+    NSArray<NSString *> *items = @[@"var/log", @"/private/var/log", @"log",
+                                   @"Library", @"/Library",
+                                   @"fid=16/Preferences", @"fid=16/..",
+                                   @"fid=2/..", @"fid=2/Library", @"fid=4096/.."];
+    for (NSString *item in items) {
+        if (CFAbsoluteTimeGetCurrent() > deadline) {
+            wq_lab_emit(lines, @"INFO item forms stopped (time budget)");
+            break;
+        }
+        wq_lab_try(lines, [NSString stringWithFormat:@"item %@", item],
+                   @"com.apple.FileProvider.LocalStorage", @"", item, nil);
+    }
+}
+
+// The app's scan asks the container manager for classes 1..14 and iOS 27
+// answers nothing ("by class none"). Try a query with no class filter at
+// all: if that also answers nothing, the library is dead for this app on
+// this release, not merely mis-queried.
+static void wq_lab_container_manager(NSMutableArray<NSString *> *lines)
+{
+    wq_lab_emit(lines, @"== container manager (libsystem_containermanager) ==");
+    void *mgr = dlopen("/usr/lib/system/libsystem_containermanager.dylib", RTLD_NOW | RTLD_LOCAL);
+    if (!mgr) {
+        wq_lab_emit(lines, @"MISS container manager dylib unavailable");
+        return;
+    }
+    typedef void *(*create_fn)(void);
+    typedef void (*iterate_fn)(void *, bool (^)(void *));
+    typedef void (*free_fn)(void *);
+    typedef const char *(*path_fn)(void *);
+    create_fn create = (create_fn)dlsym(mgr, "container_query_create");
+    iterate_fn iterate = (iterate_fn)dlsym(mgr, "container_query_iterate_results_sync");
+    free_fn freeQuery = (free_fn)dlsym(mgr, "container_query_free");
+    path_fn getPath = (path_fn)dlsym(mgr, "container_object_get_path");
+    if (!create || !iterate || !freeQuery || !getPath) {
+        dlclose(mgr);
+        wq_lab_emit(lines, @"MISS container manager query unavailable");
+        return;
+    }
+    void *query = create();
+    __block NSUInteger count = 0;
+    if (query) {
+        @try {
+            iterate(query, ^bool(void *object) {
+                const char *path = object ? getPath(object) : NULL;
+                if (path && path[0]) {
+                    count++;
+                    if (count <= 3) wq_lab_emit(lines, @"INFO container manager path: %s", path);
+                }
+                return true;
+            });
+        } @catch (NSException *exception) {
+            wq_lab_emit(lines, @"INFO container manager query raised: %@", exception.reason);
+        }
+        freeQuery(query);
+    } else {
+        wq_lab_emit(lines, @"INFO container manager query could not be created");
+    }
+    wq_lab_emit(lines, @"INFO container manager, no class filter: %lu paths", (unsigned long)count);
+    dlclose(mgr);
+}
+
 // The plain-bookmark route (no forged identifier): can the daemon resolve a
 // bookmark of a path outside the roots WQ Files uses? The in-tree controls
 // first, then the out-of-tree guesses.
@@ -331,6 +484,7 @@ static void wq_lab_plain(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadl
 {
     wq_lab_emit(lines, @"== plain bookmark probes ==");
     NSArray<NSString *> *paths = @[@"/private/var/mobile/Containers",
+                                   @"/private/var/mobile",
                                    @"/private/var/mobile/Library/Preferences",
                                    @"/private/var/db/MobileInstallation",
                                    @"/private/var/db/ConfigurationProfiles",
@@ -342,8 +496,13 @@ static void wq_lab_plain(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadl
                                    @"/private/etc",
                                    @"/private/preboot",
                                    @"/System/Library/LaunchDaemons",
+                                   @"/System/Library/LaunchAgents",
+                                   @"/System/Library/Frameworks",
+                                   @"/System/Cryptexes",
                                    @"/usr/lib",
-                                   @"/usr/share"];
+                                   @"/usr/lib/swift",
+                                   @"/usr/share",
+                                   @"/usr/share/zoneinfo"];
     for (NSString *path in paths) {
         if (CFAbsoluteTimeGetCurrent() > deadline) {
             wq_lab_emit(lines, @"INFO plain probes stopped (time budget)");
@@ -450,8 +609,11 @@ NSString *wq_lab_run(NSString **outError)
         wq_lab_providers(lines, deadline);
         wq_lab_fid_sampling(lines, deadline);
         wq_lab_library(lines, deadline);
+        wq_lab_higher(lines, deadline);
+        wq_lab_item_forms(lines, deadline);
     }
     wq_lab_plain(lines, deadline);
+    wq_lab_container_manager(lines);
     wq_lab_mach(lines, deadline);
 
     NSUInteger hits = 0, misses = 0;

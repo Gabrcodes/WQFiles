@@ -1960,6 +1960,15 @@ BOOL wq_hotdog_lab_carrier(NSString **outBlob)
     return wq_hd_carrier(NULL, outBlob);
 }
 
+NSString *wq_hotdog_lab_carrier_identifier(void)
+{
+    NSData *bm = nil;
+    NSString *blob = nil;
+    if (!wq_hd_carrier(&bm, &blob)) return nil;
+    NSData *rec = wq_bm_record(bm, 0x2070);
+    return rec ? [[NSString alloc] initWithData:rec encoding:NSUTF8StringEncoding] : nil;
+}
+
 BOOL wq_hotdog_lab_connect(NSString **outError)
 {
     NSString *error = nil;
@@ -2011,6 +2020,7 @@ unsigned long long wq_hotdog_lab_inode(NSString *path) { (void)path; return 0; }
 BOOL wq_hotdog_lab_openable(NSString *path) { (void)path; return NO; }
 void wq_hotdog_lab_release(int64_t handle) { (void)handle; }
 BOOL wq_hotdog_lab_carrier(NSString **outBlob) { if (outBlob) *outBlob = nil; return NO; }
+NSString *wq_hotdog_lab_carrier_identifier(void) { return nil; }
 BOOL wq_hotdog_lab_connect(NSString **outError) { if (outError) *outError = @"not on a device"; return NO; }
 int64_t wq_hotdog_lab_plain(NSString *path, NSString **outError)
 {

@@ -12,9 +12,14 @@
 //    - a traversal-depth sweep: how far "../" climbs out of the Photos tree
 //      (Containers, the mobile home, /private/var, further);
 //    - a domain sweep: the domain segment of the forged identifier;
-//    - fid sampling: which inode ids LocalStorage resolves, and to what;
+//    - fid sampling: which inode ids LocalStorage resolves, and to what,
+//      with the misses split into walls (refused) and voids (missing);
 //    - an end-to-end Library/Media test: inode discovery, fid resolve and
 //      open, the path the app itself takes for those roots;
+//    - above the mobile tree: lstat plus fid for /private/var, /usr,
+//      /System and /, the paths the traversal stops short of;
+//    - LocalStorage item forms: bare paths and fid-relative traversals;
+//    - the container manager library, with and without a class filter;
 //    - plain-bookmark probes: paths outside /private/var/mobile;
 //    - mach-service probes: sandbox_check plus a connection attempt for a
 //      list of candidate daemons.
