@@ -21,6 +21,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.9.92",
+          "buildVersion": "161",
+          "date": "2026-12-24",
+          "size": 4390961,
+          "downloadURL": "https://github.com/kolbicz/WQFiles/releases/download/v0.9.92/WQFiles.ipa",
+          "localizedDescription": "Pictures and videos open in full screen, and you can zoom into pictures. Save files and whole folders to the Files app without a ZIP. The Apps list no longer flickers during a scan, and Cancel stays within reach when you move a file with a very long name.",
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "0.9.91",
           "buildVersion": "160",
           "date": "2026-12-23",
