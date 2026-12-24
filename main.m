@@ -5430,11 +5430,13 @@ static NSSet<NSString *> *wq_backed_up_bundle_ids(void)
             ? WQLocalizedFormat(@"Moving “%@”", gWQMovePaths.firstObject.lastPathComponent)
             : WQLocalizedFormat(@"Moving %lu items", (unsigned long)gWQMovePaths.count);
         label.lineBreakMode = NSLineBreakByTruncatingMiddle;
-        [label sizeToFit];
-        CGRect frame = label.frame;
-        frame.size.width = MIN(frame.size.width, 180);
-        label.frame = frame;
+        // A constraint: the bar lays the label out by its text and ignores its
+        // frame, so a long name covered Cancel and Move Here (issue #141).
+        [label.widthAnchor constraintLessThanOrEqualToConstant:180].active = YES;
+        [label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
         UIBarButtonItem *info = [[UIBarButtonItem alloc] initWithCustomView:label];
+        // Not a button; its glass also ran into Move Here when space was short.
+        if (@available(iOS 26.0, *)) info.hidesSharedBackground = YES;
         UIBarButtonItem *here = [[UIBarButtonItem alloc] initWithTitle:WQLocalizedNullable(gWQCopyPending ? @"Copy Here" : @"Move Here") style:wq_primary_button_style()
                                                                 target:self action:gWQCopyPending ? @selector(copyHere) : @selector(moveHere)];
         here.enabled = [self canMoveHere];

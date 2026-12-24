@@ -370,6 +370,51 @@ static void runWifiUploadTest(void)
         });
         return;
     }
+    if ([arguments containsObject:@"move-bar"]) {
+        // A very long name stays clear of Cancel and Move Here (#141).
+        NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+        NSString *dir = [documents stringByAppendingPathComponent:@"BarTo"];
+        [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"WQMoveHintShown"];
+        NSString *name = [[@"" stringByPaddingToLength:200 withString:@"A very long file name " startingAtIndex:0] stringByAppendingString:@".mp4"];
+        NSString *file = [[documents stringByAppendingPathComponent:@"BarFrom"] stringByAppendingPathComponent:name];
+        [NSFileManager.defaultManager createDirectoryAtPath:file.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        require([@"x" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil], @"move-bar-fixture");
+        WQDirViewController *folder = [[WQDirViewController alloc] initWithPath:dir title:@"BarTo"];
+        self.window.rootViewController = [[UINavigationController alloc] initWithRootViewController:folder];
+        [self.window makeKeyAndVisible];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            ((void (*)(id, SEL, NSArray *, NSArray *))objc_msgSend)(folder, NSSelectorFromString(@"startMove:identities:"), @[file], @[wq_item_identity(file)]);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                // Where a label with this text is drawn. Searched in the whole
+                // window: iOS 26 draws the items outside the toolbar's view.
+                CGRect (^place)(NSString *) = ^CGRect(NSString *text) {
+                    NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObject:self.window];
+                    while (views.count) {
+                        UIView *view = views.firstObject;
+                        [views removeObjectAtIndex:0];
+                        if ([view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqualToString:text]) return [view convertRect:view.bounds toView:nil];
+                        [views addObjectsFromArray:view.subviews];
+                    }
+                    return CGRectNull;
+                };
+                CGRect cancel = place(WQLocalized(@"Cancel")), here = place(WQLocalized(@"Move Here"));
+                CGRect moving = place(WQLocalizedFormat(@"Moving “%@”", name));
+                NSLog(@"move bar: cancel %@ name %@ here %@", NSStringFromCGRect(cancel), NSStringFromCGRect(moving), NSStringFromCGRect(here));
+                mark(@"move-bar-shown");
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    require(!CGRectIsNull(cancel) && !CGRectIsNull(here) && !CGRectIsNull(moving), @"move-bar-has-all-three");
+                    require(moving.size.width >= 30, @"move-bar-name-is-shown");
+                    require(!CGRectIntersectsRect(cancel, moving) && !CGRectIntersectsRect(here, moving), @"move-bar-name-covers-nothing");
+                    require(CGRectContainsRect(self.window.bounds, cancel) && CGRectContainsRect(self.window.bounds, here), @"move-bar-buttons-on-screen");
+                    UIView *hit = [self.window hitTest:CGPointMake(CGRectGetMidX(cancel), CGRectGetMidY(cancel)) withEvent:nil];
+                    require(hit && ![hit isDescendantOfView:folder.view], @"move-bar-cancel-is-tappable");
+                    mark(@"move-bar-done");
+                });
+            });
+        });
+        return;
+    }
     if ([arguments containsObject:@"folder-actions"]) {
         // The first-time Move note, Rename first in the menu, the Parent Folder
         // button, Delete Permanently and App Data waiting for a pull (#135, #138).

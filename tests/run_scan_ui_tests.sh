@@ -92,6 +92,12 @@ wait_marker move-asked
 xcrun simctl io "$WQ_SIMULATOR_UDID" screenshot "$OUT/move-folder.png"
 wait_marker move-done
 xcrun simctl terminate "$WQ_SIMULATOR_UDID" "$BUNDLE"
+# A very long name doesn't cover Cancel while moving (#141).
+xcrun simctl launch "$WQ_SIMULATOR_UDID" "$BUNDLE" move-bar
+wait_marker move-bar-shown
+xcrun simctl io "$WQ_SIMULATOR_UDID" screenshot "$OUT/move-bar.png"
+wait_marker move-bar-done
+xcrun simctl terminate "$WQ_SIMULATOR_UDID" "$BUNDLE"
 # Move's first-time note, Rename first, Delete Permanently, Parent Folder, and
 # App Data that waits for a pull (#135, #138).
 xcrun simctl launch "$WQ_SIMULATOR_UDID" "$BUNDLE" folder-actions
@@ -150,4 +156,4 @@ xcrun simctl terminate "$WQ_SIMULATOR_UDID" "$BUNDLE"
 xcrun simctl launch "$WQ_SIMULATOR_UDID" "$BUNDLE" wifi-upload
 wait_marker wifi-upload-done
 xcrun simctl terminate "$WQ_SIMULATOR_UDID" "$BUNDLE"
-printf 'UIKit navigation, reconstruction, background/foreground, relaunch, windows, Wi-Fi upload, text search, compact list, Apps list, picture and video viewer, folder merge and disk usage checks: PASS\nArtifacts: %s\n' "$OUT"
+printf 'UIKit navigation, reconstruction, background/foreground, relaunch, windows, Wi-Fi upload, text search, compact list, Apps list, picture and video viewer, folder merge, move bar and disk usage checks: PASS\nArtifacts: %s\n' "$OUT"
