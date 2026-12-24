@@ -253,15 +253,103 @@ static NSString *wq_file_hex_dump(NSData *data, BOOL truncated)
     return out;
 }
 
-@interface WQFileViewController : UIViewController <UITextViewDelegate, WQUnsavedEditing>
+// A picture that zooms like in Photos (#140): pinch, or tap twice.
+@interface WQPictureView : UIScrollView <UIScrollViewDelegate>
+@property (nonatomic, readonly) UIImageView *imageView;
+@property (nonatomic, strong, nullable) UIImage *image;
+- (void)toggleZoomAt:(CGPoint)point;   // in the image view
+@end
+
+@implementation WQPictureView {
+    CGSize _fitted;   // the bounds the picture was last fitted to
+}
+
+- (instancetype)initWithFrame:(CGRect)frame
+{
+    if ((self = [super initWithFrame:frame])) {
+        _imageView = [UIImageView new];
+        _imageView.contentMode = UIViewContentModeScaleAspectFit;
+        [self addSubview:_imageView];
+        self.delegate = self;
+        self.showsHorizontalScrollIndicator = self.showsVerticalScrollIndicator = NO;
+        // The picture stays where it is while the bars come and go.
+        self.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        self.decelerationRate = UIScrollViewDecelerationRateFast;
+    }
+    return self;
+}
+
+- (UIImage *)image { return _imageView.image; }
+
+- (void)setImage:(UIImage *)image
+{
+    _imageView.image = image;
+    _fitted = CGSizeZero;
+    [self setNeedsLayout];
+}
+
+- (void)layoutSubviews
+{
+    [super layoutSubviews];
+    CGSize room = self.bounds.size, size = _imageView.image.size;
+    if (CGSizeEqualToSize(room, _fitted) || room.width <= 0 || room.height <= 0 || size.width <= 0 || size.height <= 0) return;
+    _fitted = room;
+    self.minimumZoomScale = self.maximumZoomScale = self.zoomScale = 1;
+    CGFloat fit = MIN(room.width / size.width, room.height / size.height);
+    CGSize shown = CGSizeMake(size.width * fit, size.height * fit);
+    _imageView.bounds = (CGRect){ CGPointZero, shown };
+    self.contentSize = shown;
+    // Far enough that a long screenshot fills the width, and that every pixel
+    // of a large photo can be seen.
+    self.maximumZoomScale = MAX(MAX(4, 2 * [self fillScale]), size.width * _imageView.image.scale / shown.width);
+    [self centerPicture];
+    self.contentOffset = CGPointZero;
+}
+
+// The zoom at which the picture covers the whole view.
+- (CGFloat)fillScale
+{
+    CGSize shown = _imageView.bounds.size;
+    if (shown.width <= 0 || shown.height <= 0) return 1;
+    return MAX(self.bounds.size.width / shown.width, self.bounds.size.height / shown.height);
+}
+
+- (void)centerPicture
+{
+    CGSize room = self.bounds.size, content = self.contentSize;
+    _imageView.center = CGPointMake(MAX(room.width, content.width) / 2, MAX(room.height, content.height) / 2);
+}
+
+- (void)toggleZoomAt:(CGPoint)point
+{
+    if (!_imageView.image) return;
+    if (self.zoomScale > self.minimumZoomScale + 0.01) { [self setZoomScale:self.minimumZoomScale animated:YES]; return; }
+    CGFloat scale = MIN(self.maximumZoomScale, MAX(2.5, [self fillScale]));
+    CGSize part = CGSizeMake(self.bounds.size.width / scale, self.bounds.size.height / scale);
+    [self zoomToRect:CGRectMake(point.x - part.width / 2, point.y - part.height / 2, part.width, part.height) animated:YES];
+}
+
+- (UIView *)viewForZoomingInScrollView:(UIScrollView *)__unused scrollView { return _imageView; }
+- (void)scrollViewDidZoom:(UIScrollView *)__unused scrollView { [self centerPicture]; }
+
+@end
+
+@interface WQFileViewController : UIViewController <UITextViewDelegate, UIGestureRecognizerDelegate, WQUnsavedEditing>
 @property (nonatomic) BOOL readOnly;
+// Known to be a picture before it is pushed: full screen from the start,
+// without a glimpse of the bars.
+@property (nonatomic) BOOL picture;
 - (instancetype)initWithPath:(NSString *)path;
 @end
 
 @implementation WQFileViewController {
     NSString *_path;
     UITextView *_textView;
-    UIImageView *_imageView;
+    WQPictureView *_pictureView;
+    UIImageView *_imageView;        // the one in _pictureView
+    UIButton *_closeButton;         // in full screen, where there is no Back
+    UIActivityIndicatorView *_spinner;
+    BOOL _fullScreen;               // a picture without bars (#140)
     UIBarButtonItem *_editButton;
     UIBarButtonItem *_findButton;   // issue #126
     WQViewKind _kind;
@@ -373,20 +461,14 @@ static UIColor *wq_syntax_color(WQSyntaxKind kind)
     [self.view addSubview:_textView];
     __weak typeof(self) weakSelf = self;
     wq_set_back_action(self, ^{ [weakSelf leave]; });
-    _imageView = [UIImageView new];
-    _imageView.translatesAutoresizingMaskIntoConstraints = NO;
-    _imageView.contentMode = UIViewContentModeScaleAspectFit;
-    _imageView.hidden = YES;
-    [self.view addSubview:_imageView];
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
-    for (UIView *v in @[_textView, _imageView]) {
-        [NSLayoutConstraint activateConstraints:@[
-            [v.topAnchor constraintEqualToAnchor:g.topAnchor],
-            [v.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
-            [v.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
-            [v.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
-        ]];
-    }
+    [NSLayoutConstraint activateConstraints:@[
+        [_textView.topAnchor constraintEqualToAnchor:g.topAnchor],
+        [_textView.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
+        [_textView.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
+        [_textView.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
+    ]];
+    [self addPictureView];
     UIBarButtonItem *share = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction
                                                                            target:self action:@selector(share:)];
     UIMenu *openAs = [UIMenu menuWithTitle:WQLocalizedNullable(@"Open As") children:@[
@@ -405,8 +487,149 @@ static UIColor *wq_syntax_color(WQSyntaxKind kind)
     _findButton.accessibilityLabel = WQLocalized(@"Find");
     self.navigationItem.rightBarButtonItems = @[share, more, _findButton];
     _textView.text = WQLocalizedNullable(@"Loading…");
+    if (_picture) {
+        _textView.hidden = YES;
+        [_spinner startAnimating];
+        [self setFullScreen:YES animated:NO];
+    }
     [self load];
 }
+
+#pragma mark Pictures (#140)
+
+- (void)addPictureView
+{
+    _pictureView = [WQPictureView new];
+    _imageView = _pictureView.imageView;
+    _pictureView.hidden = YES;
+    _imageView.isAccessibilityElement = YES;
+    _imageView.accessibilityTraits = UIAccessibilityTraitImage;
+    _imageView.accessibilityLabel = _path.lastPathComponent;
+    _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
+    _spinner.color = UIColor.whiteColor;
+    // The system's close button: it brings its own look and spoken name.
+    _closeButton = [UIButton buttonWithType:UIButtonTypeClose];
+    _closeButton.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    if (@available(iOS 26.0, *)) {   // only a bare cross there, lost on a light picture
+        _closeButton.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
+        _closeButton.layer.cornerRadius = 22;
+    }
+    _closeButton.hidden = YES;
+    [_closeButton addTarget:self action:@selector(leave) forControlEvents:UIControlEventTouchUpInside];
+    for (UIView *v in @[_pictureView, _spinner, _closeButton]) {
+        v.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.view addSubview:v];
+    }
+    UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [_pictureView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [_pictureView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [_pictureView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_pictureView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_spinner.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [_spinner.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [_closeButton.topAnchor constraintEqualToAnchor:g.topAnchor constant:8],
+        [_closeButton.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16],
+        [_closeButton.widthAnchor constraintEqualToConstant:44],
+        [_closeButton.heightAnchor constraintEqualToConstant:44],
+    ]];
+    UITapGestureRecognizer *twice = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(pictureTappedTwice:)];
+    twice.numberOfTapsRequired = 2;
+    UITapGestureRecognizer *once = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(pictureTapped:)];
+    [once requireGestureRecognizerToFail:twice];
+    UIPanGestureRecognizer *down = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(pictureDragged:)];
+    down.maximumNumberOfTouches = 1;
+    down.delegate = self;
+    for (UIGestureRecognizer *recognizer in @[twice, once, down]) [_pictureView addGestureRecognizer:recognizer];
+}
+
+- (void)pictureTapped:(UITapGestureRecognizer *)__unused tap
+{
+    [self setFullScreen:!_fullScreen animated:YES];
+}
+
+- (void)pictureTappedTwice:(UITapGestureRecognizer *)tap
+{
+    [_pictureView toggleZoomAt:[tap locationInView:_imageView]];
+}
+
+// Pulling the picture down closes it, as in Photos; a zoomed one only moves around.
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer
+{
+    if (![recognizer isKindOfClass:UIPanGestureRecognizer.class]) return YES;
+    if (!_fullScreen || _pictureView.zoomScale > _pictureView.minimumZoomScale + 0.01) return NO;
+    CGPoint speed = [(UIPanGestureRecognizer *)recognizer velocityInView:self.view];
+    return speed.y > fabs(speed.x);
+}
+
+- (void)pictureDragged:(UIPanGestureRecognizer *)drag
+{
+    CGFloat down = MAX(0, [drag translationInView:self.view].y);
+    switch (drag.state) {
+        case UIGestureRecognizerStateChanged:
+            _pictureView.transform = CGAffineTransformMakeTranslation(0, down);
+            return;
+        case UIGestureRecognizerStateEnded: {
+            CGFloat speed = [drag velocityInView:self.view].y;
+            if (speed > -50 && (down > 120 || (down > 30 && speed > 600))) { [self leave]; return; }
+            break;
+        }
+        case UIGestureRecognizerStateCancelled:
+        case UIGestureRecognizerStateFailed: break;
+        default: return;
+    }
+    [UIView animateWithDuration:0.25 animations:^{ self->_pictureView.transform = CGAffineTransformIdentity; }];
+}
+
+- (BOOL)accessibilityPerformEscape
+{
+    if (!_fullScreen) return NO;
+    [self leave];
+    return YES;
+}
+
+// Full screen: only the picture and a close button. A tap brings back the
+// name, Share and Open As.
+- (void)setFullScreen:(BOOL)fullScreen animated:(BOOL)animated
+{
+    _fullScreen = fullScreen;
+    _closeButton.hidden = !fullScreen;
+    void (^look)(void) = ^{
+        self.view.backgroundColor = fullScreen ? UIColor.blackColor : UIColor.systemBackgroundColor;
+        [self setNeedsStatusBarAppearanceUpdate];
+    };
+    if (animated) [UIView animateWithDuration:0.2 animations:look];
+    else look();
+    [self setNeedsUpdateOfHomeIndicatorAutoHidden];
+    if (self.navigationController.topViewController == self)
+        [self.navigationController setNavigationBarHidden:fullScreen animated:animated];
+}
+
+- (BOOL)prefersStatusBarHidden { return _fullScreen; }
+- (BOOL)prefersHomeIndicatorAutoHidden { return _fullScreen; }
+
+- (void)viewWillAppear:(BOOL)animated
+{
+    [super viewWillAppear:animated];
+    if (_fullScreen) [self.navigationController setNavigationBarHidden:YES animated:animated];
+}
+
+// Every other screen has its bar, however this one is left.
+- (void)viewWillDisappear:(BOOL)animated
+{
+    [super viewWillDisappear:animated];
+    if (_fullScreen) [self.navigationController setNavigationBarHidden:NO animated:animated];
+}
+
+// It looked like a picture but isn't one that can be shown.
+- (void)showTextInstead
+{
+    [_spinner stopAnimating];
+    _textView.hidden = NO;
+    if (_fullScreen) [self setFullScreen:NO animated:YES];
+}
+
+#pragma mark Loading
 
 static const off_t kImageReadLimit = 192 * 1024 * 1024;
 
@@ -528,6 +751,7 @@ static UIImage *wq_animated_image(NSData *data)
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_version = version;
+            if (!display.image) [self showTextInstead];
             if (!display) {
                 NSString *hint = wq_permission_hint(path, NO);
                 self->_textView.text = WQLocalizedFormat(@"Cannot read this file.\n\n%@", hint ?: error);
@@ -578,9 +802,17 @@ static UIImage *wq_animated_image(NSData *data)
     }
     if (display.image) {
         _kind = WQViewImage;
-        _imageView.image = display.image;
-        _imageView.hidden = NO;
+        [_spinner stopAnimating];
+        // The name goes in the line above the buttons: between them there is
+        // no room on iPhone, and as a large title it would cover the picture.
+        NSString *info = self.navigationItem.prompt;
+        self.navigationItem.prompt = info.length ? [NSString stringWithFormat:@"%@ · %@", _path.lastPathComponent, info] : _path.lastPathComponent;
+        self.navigationItem.titleView = [UIView new];
+        self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+        _pictureView.image = display.image;
+        _pictureView.hidden = NO;
         _textView.hidden = YES;
+        if (!_fullScreen) [self setFullScreen:YES animated:YES];
         NSMutableArray *items = [self.navigationItem.rightBarButtonItems mutableCopy];
         [items removeObject:_findButton];
         self.navigationItem.rightBarButtonItems = items;
@@ -908,10 +1140,17 @@ static void wq_media_copy(NSString *path, void (^done)(NSURL *_Nullable local, W
 // Island, on the Lock Screen or in Control Center opened WQ Files, even after
 // it was quit. Tied to the player's lifetime: it ends when the player is
 // popped and released.
-@interface WQMediaSessionLease : NSObject
+@interface WQMediaSessionLease : NSObject <AVPlayerViewControllerDelegate>
 @end
 
 @implementation WQMediaSessionLease
+
+// A full-screen player stays open behind Picture in Picture (iPad), so the
+// video has a place to come back to.
+- (BOOL)playerViewControllerShouldAutomaticallyDismissAtPictureInPictureStart:(AVPlayerViewController *)__unused player
+{
+    return NO;
+}
 
 - (void)dealloc
 {
@@ -944,14 +1183,21 @@ static void wq_open_media(UINavigationController *nav, NSString *path, BOOL (^st
             player.updatesNowPlayingInfoCenter = NO;
             WQMediaSessionLease *lease = [WQMediaSessionLease new];
             objc_setAssociatedObject(player, &kWQMediaSessionLeaseKey, lease, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            player.delegate = lease;
             player.title = path.lastPathComponent;
             __weak AVPlayerViewController *weakPlayer = player;
+            // A video opens in full screen and closes in one step (#140).
+            // Sound keeps the normal screen, where its name is shown.
+            UTType *type = [UTType typeWithFilenameExtension:path.pathExtension.lowercaseString];
+            UIViewController *over = wq_presentation_host(host);
+            BOOL fullScreen = ![type conformsToType:UTTypeAudio] && host.view.window && !over.presentedViewController;
             // Fallback: copy, then swap the copy into the same player. The
             // player owns the copy's folder from then on.
             void (^playCopy)(NSString *) = ^(NSString *why) {
                 wq_log(@"media: %@: %@; copying it first", path.lastPathComponent, why);
                 AVPlayerViewController *p = weakPlayer;
                 if (p && !p.player) p.player = [AVPlayer new];
+                if (fullScreen && !p.viewIfLoaded.window) return;   // closed already
                 UIAlertController *hud = wq_alert_controller(@"Preparing…", WQVerbatim(path.lastPathComponent), UIAlertControllerStyleAlert);
                 UIViewController *presenter = p.viewIfLoaded.window ? p : host;
                 [presenter presentViewController:hud animated:YES completion:nil];
@@ -974,23 +1220,39 @@ static void wq_open_media(UINavigationController *nav, NSString *path, BOOL (^st
                     wq_dismiss_hud(hud, finish);
                 });
             };
+            // Nothing can be put over the player while it is still opening: a
+            // copy needed by then starts once it is open.
+            __block BOOL open = !fullScreen;
+            __block NSString *waiting = nil;
+            void (^needCopy)(NSString *) = ^(NSString *why) {
+                if (open) playCopy(why);
+                else waiting = why;
+            };
             AVPlayerItem *item = nil;
             if (regular) {
                 item = [WQMediaStream playerItemForName:path.lastPathComponent size:size
                     read:^NSData *(unsigned long long offset, NSUInteger length, NSString **error) {
                         return [reader readOffset:offset length:length error:error];
                     } onFailure:^(NSString *reason) {
-                        if (weakPlayer) playCopy([@"streaming failed: " stringByAppendingString:reason]);
+                        if (weakPlayer) needCopy([@"streaming failed: " stringByAppendingString:reason]);
                     }];
             }
-            [nav pushViewController:player animated:YES];
+            if (fullScreen) {
+                player.modalPresentationStyle = UIModalPresentationFullScreen;
+                [over presentViewController:player animated:YES completion:^{
+                    open = YES;
+                    if (waiting) playCopy(waiting);
+                }];
+            } else {
+                [nav pushViewController:player animated:YES];
+            }
             if (item) {
                 wq_log(@"media: streaming %@ (%@, %@)", path.lastPathComponent,
                        [WQMediaStream contentTypeForFileName:path.lastPathComponent], wq_size_text(size));
                 player.player = [AVPlayer playerWithPlayerItem:item];
                 [player.player play];
             } else {
-                playCopy(regular ? @"type can't be streamed" : @"not a regular file or not readable");
+                needCopy(regular ? @"type can't be streamed" : @"not a regular file or not readable");
             }
         });
     });
@@ -1006,7 +1268,7 @@ static void wq_open_file(UINavigationController *nav, NSString *path, BOOL readO
     // also prevents a late push.
     NSUInteger request = ++wq_open_generation;
     UIViewController *origin = nav.topViewController;
-    void (^push)(WQOpenMode, BOOL) = ^(WQOpenMode m, BOOL refused) {
+    void (^push)(WQOpenMode, BOOL, BOOL) = ^(WQOpenMode m, BOOL refused, BOOL picture) {
         if (request != wq_open_generation || nav.topViewController != origin) return;
         BOOL readOnly = readOnlyAsked || refused;
         if (m == WQOpenMedia) {
@@ -1027,6 +1289,9 @@ static void wq_open_file(UINavigationController *nav, NSString *path, BOOL readO
         } else {
             WQFileViewController *file = [[WQFileViewController alloc] initWithPath:path];
             file.readOnly = readOnly;
+            file.picture = picture;
+            // Full screen from Home too, where the bottom bar would stay.
+            if (picture && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) file.hidesBottomBarWhenPushed = YES;
             vc = file;
         }
         [nav pushViewController:vc animated:YES];
@@ -1047,14 +1312,16 @@ static void wq_open_file(UINavigationController *nav, NSString *path, BOOL readO
             return;
         }
         WQOpenMode m = mode;
+        BOOL picture = NO;
         if (m == WQOpenAuto) {
             NSData *head = wq_permission_hint(path, NO) ? nil : wq_read_range(path, 0, 4096, NULL);
             m = head ? wq_sniff(head) : WQOpenText;   // unreadable: the file viewer shows why
+            picture = m == WQOpenText && head && wq_is_picture_header(head);
         }
         // A file that can be read but not saved opens read-only, before any
         // edit is made, instead of failing only at Save (#101).
         BOOL refused = !readOnly && m != WQOpenMedia && wq_write_refusal(path) != nil;
-        dispatch_async(dispatch_get_main_queue(), ^{ push(m, refused); });
+        dispatch_async(dispatch_get_main_queue(), ^{ push(m, refused, picture); });
     });
 }
 

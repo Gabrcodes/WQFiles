@@ -13,6 +13,8 @@
 #import <objc/message.h>
 #include <sys/stat.h>
 #import <ImageIO/ImageIO.h>
+#import <AVKit/AVKit.h>
+#import <AVFoundation/AVFoundation.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -31,6 +33,32 @@ static void require(BOOL condition, NSString *name)
 {
     if (!condition) { mark([@"FAIL-" stringByAppendingString:name]); exit(1); }   // no crash report
     NSLog(@"PASS: %@", name);
+}
+// A two-second video of one color.
+static void writeVideo(NSString *path)
+{
+    AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:[NSURL fileURLWithPath:path] fileType:AVFileTypeMPEG4 error:nil];
+    AVAssetWriterInput *input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:
+        @{ AVVideoCodecKey: AVVideoCodecTypeH264, AVVideoWidthKey: @320, AVVideoHeightKey: @180 }];
+    AVAssetWriterInputPixelBufferAdaptor *adaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:input sourcePixelBufferAttributes:nil];
+    [writer addInput:input];
+    require([writer startWriting], @"video-fixture-starts");
+    [writer startSessionAtSourceTime:kCMTimeZero];
+    for (int i = 0; i < 20; i++) {
+        while (!input.readyForMoreMediaData) usleep(1000);
+        CVPixelBufferRef frame = NULL;
+        CVPixelBufferCreate(NULL, 320, 180, kCVPixelFormatType_32BGRA, NULL, &frame);
+        CVPixelBufferLockBaseAddress(frame, 0);
+        memset(CVPixelBufferGetBaseAddress(frame), 0x80, CVPixelBufferGetDataSize(frame));
+        CVPixelBufferUnlockBaseAddress(frame, 0);
+        [adaptor appendPixelBuffer:frame withPresentationTime:CMTimeMake(i, 10)];
+        CVPixelBufferRelease(frame);
+    }
+    [input markAsFinished];
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    [writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(done); }];
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+    require(writer.status == AVAssetWriterStatusCompleted, @"video-fixture-written");
 }
 static NSDictionary *result(void)
 {
@@ -585,6 +613,136 @@ static void runWifiUploadTest(void)
                     require(gifImage.image.images.count == 3, @"gif-plays-all-frames");
                     require(fabs(gifImage.image.duration - 0.6) < 0.05, @"gif-keeps-its-length");
                     mark(@"pictures-shown");
+                });
+            });
+        });
+        return;
+    }
+    if ([arguments containsObject:@"viewer"]) {
+        // Pictures zoom and open in full screen, videos too, and both close in
+        // one step (#140).
+        NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+        NSString *dir = [documents stringByAppendingPathComponent:@"Viewer"];
+        [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
+        [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+        format.scale = 1;
+        UIImage *photo = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1200, 800) format:format] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            for (int x = 0; x < 12; x++) for (int y = 0; y < 8; y++) {
+                [[UIColor colorWithHue:x / 12.0 saturation:0.4 + y / 14.0 brightness:0.9 alpha:1] setFill];
+                [ctx fillRect:CGRectMake(x * 100, y * 100, 96, 96)];
+            }
+        }];
+        [UIImagePNGRepresentation(photo) writeToFile:[dir stringByAppendingPathComponent:@"1.png"] atomically:YES];
+        // Starts like a JPEG, but isn't one that can be shown.
+        NSMutableData *broken = [NSMutableData dataWithBytes:"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01" length:13];
+        [broken increaseLengthBy:64];
+        [broken writeToFile:[dir stringByAppendingPathComponent:@"2.jpg"] atomically:YES];
+        writeVideo([dir stringByAppendingPathComponent:@"3.mp4"]);
+        [NSFileManager.defaultManager copyItemAtPath:[dir stringByAppendingPathComponent:@"3.mp4"]
+                                              toPath:[dir stringByAppendingPathComponent:@"4.m4a"] error:nil];
+        UITabBarController *tabs = wq_windows_testing_tabs(NO);
+        self.window.rootViewController = tabs;
+        [self.window makeKeyAndVisible];
+        UINavigationController *nav = (UINavigationController *)tabs.selectedViewController;
+        WQDirViewController *folder = [[WQDirViewController alloc] initWithPath:dir title:@"Viewer"];
+        [nav pushViewController:folder animated:NO];
+        void (^later)(double, dispatch_block_t) = ^(double seconds, dispatch_block_t work) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), work);
+        };
+        void (^open)(NSInteger) = ^(NSInteger row) {
+            [folder tableView:folder.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]];
+        };
+        void (^tell)(id, NSString *) = ^(id target, NSString *name) {
+            ((void (*)(id, SEL, id))objc_msgSend)(target, NSSelectorFromString(name), nil);
+        };
+        later(2.0, ^{
+            open(0);
+            later(2.0, ^{
+                UIViewController *viewer = nav.topViewController;
+                require([NSStringFromClass(viewer.class) isEqualToString:@"WQFileViewController"], @"picture-opens");
+                UIScrollView *picture = [viewer valueForKey:@"_pictureView"];
+                UIImageView *image = [viewer valueForKey:@"_imageView"];
+                UIButton *close = [viewer valueForKey:@"_closeButton"];
+                require(nav.navigationBarHidden && !close.hidden && !picture.hidden, @"picture-opens-in-full-screen");
+                require(self.window.windowScene.statusBarManager.statusBarHidden, @"picture-hides-the-status-bar");
+                require(CGSizeEqualToSize(picture.bounds.size, self.window.bounds.size), @"picture-uses-the-whole-screen");
+                CGRect shown = [image convertRect:image.bounds toView:self.window];
+                require(fabs(CGRectGetWidth(shown) - CGRectGetWidth(self.window.bounds)) < 1 && fabs(CGRectGetMidY(shown) - CGRectGetMidY(self.window.bounds)) < 1,
+                        @"picture-fits-and-is-centered");
+                require(picture.maximumZoomScale >= 4, @"picture-can-be-zoomed");
+                mark(@"viewer-picture");
+                later(1.5, ^{
+                    ((void (*)(id, SEL, CGPoint))objc_msgSend)(picture, NSSelectorFromString(@"toggleZoomAt:"), CGPointMake(10, 10));
+                    later(1.0, ^{
+                        require(picture.zoomScale >= 2.5 && picture.contentOffset.x < 1, @"double-tap-zooms-in-there");
+                        mark(@"viewer-zoomed");
+                        later(1.5, ^{
+                            tell(viewer, @"pictureTapped:");
+                            later(1.0, ^{
+                                require(!nav.navigationBarHidden && close.hidden && !self.window.windowScene.statusBarManager.statusBarHidden, @"tap-shows-the-bars");
+                                require([viewer.navigationItem.prompt hasPrefix:@"1.png · "] && CGRectGetHeight(nav.navigationBar.bounds) < 110, @"bars-show-the-name-and-stay-small");
+                                require(picture.zoomScale >= 2.5, @"bars-keep-the-zoom");
+                                ((void (*)(id, SEL, CGPoint))objc_msgSend)(picture, NSSelectorFromString(@"toggleZoomAt:"), CGPointZero);
+                                mark(@"viewer-bars");
+                                later(1.5, ^{
+                                    require(fabs(picture.zoomScale - 1) < 0.01, @"double-tap-zooms-out");
+                                    tell(viewer, @"pictureTapped:");
+                                    later(0.5, ^{
+                                        require(nav.navigationBarHidden, @"tap-hides-the-bars");
+                                        [close sendActionsForControlEvents:UIControlEventTouchUpInside];
+                                        later(1.5, ^{
+                                            require(nav.topViewController == folder && !nav.navigationBarHidden, @"close-returns-with-the-bar");
+                                            open(1);
+                                            later(2.0, ^{
+                                                UIViewController *text = nav.topViewController;
+                                                require(text != folder && !nav.navigationBarHidden && ![[text valueForKey:@"_textView"] isHidden]
+                                                        && [[[text valueForKey:@"_textView"] text] length], @"broken-picture-shows-its-bytes-with-bars");
+                                                [nav popViewControllerAnimated:NO];
+                                                later(1.0, ^{
+                                                    open(2);
+                                                    later(2.5, ^{
+                                                        AVPlayerViewController *player = (AVPlayerViewController *)tabs.presentedViewController;
+                                                        require([player isKindOfClass:AVPlayerViewController.class] && nav.topViewController == folder, @"video-opens-in-full-screen");
+                                                        require(player.player.currentItem.status == AVPlayerItemStatusReadyToPlay && player.player.error == nil, @"video-plays");
+                                                        mark(@"viewer-video");
+                                                        later(1.5, ^{
+                                                            [player dismissViewControllerAnimated:YES completion:nil];
+                                                            later(1.5, ^{
+                                                                require(!tabs.presentedViewController && nav.topViewController == folder && !nav.navigationBarHidden, @"video-closes-in-one-step");
+                                                                // With the search field active, the video goes over the search.
+                                                                UISearchController *search = folder.navigationItem.searchController;
+                                                                search.active = YES;
+                                                                later(1.5, ^{
+                                                                    require(search.active, @"search-is-active");
+                                                                    open(2);
+                                                                    later(2.5, ^{
+                                                                        require([tabs.presentedViewController isKindOfClass:AVPlayerViewController.class] && nav.topViewController == folder, @"video-opens-over-the-search");
+                                                                        [tabs.presentedViewController dismissViewControllerAnimated:YES completion:nil];
+                                                                        later(1.5, ^{
+                                                                            require(search.active && !tabs.presentedViewController, @"search-is-still-there");
+                                                                            search.active = NO;
+                                                                            later(1.5, ^{
+                                                                                open(3);
+                                                                                later(2.0, ^{
+                                                                                    require([nav.topViewController isKindOfClass:AVPlayerViewController.class] && !nav.navigationBarHidden, @"sound-keeps-its-name");
+                                                                                    mark(@"viewer-done");
+                                                                                });
+                                                                            });
+                                                                        });
+                                                                    });
+                                                                });
+                                                            });
+                                                        });
+                                                    });
+                                                });
+                                            });
+                                        });
+                                    });
+                                });
+                            });
+                        });
+                    });
                 });
             });
         });

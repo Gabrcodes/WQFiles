@@ -393,11 +393,14 @@ between them.
 - **Media player**: audio and video (mp3, m4a, wav, mp4, mov…) play in the
   system player. WQ Files streams the file to the player, so playback starts
   right away; formats that can't stream this way are copied to WQ Files'
-  temporary folder first.
-- **Text and images**: text is editable, images render, plists can also be
-  edited as XML text. Syntax colors (up to 1 MB) for XML/plist, JSON, YAML,
-  INI/TOML, CSS, SQL, Markdown, C/Objective-C, Swift, JavaScript/TypeScript,
-  Java/Kotlin, Go, Rust, Python, shell, Ruby and Lua.
+  temporary folder first. Videos open in full screen; ✕ or a swipe down closes
+  them, and pinching fills the screen.
+- **Images** open in full screen. Pinch or double-tap to zoom, tap once for the
+  name, Share and Open As, and close with ✕ or a swipe down.
+- **Text**: text is editable, plists can also be edited as XML text. Syntax
+  colors (up to 1 MB) for XML/plist, JSON, YAML, INI/TOML, CSS,
+  SQL, Markdown, C/Objective-C, Swift, JavaScript/TypeScript, Java/Kotlin, Go,
+  Rust, Python, shell, Ruby and Lua.
 
 ### Wi-Fi Sharing
 

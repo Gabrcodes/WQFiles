@@ -121,6 +121,14 @@ xcrun simctl terminate "$WQ_SIMULATOR_UDID" "$BUNDLE"
 xcrun simctl launch "$WQ_SIMULATOR_UDID" "$BUNDLE" pictures
 wait_marker pictures-shown
 xcrun simctl terminate "$WQ_SIMULATOR_UDID" "$BUNDLE"
+# Pictures zoom and open in full screen, videos too (#140).
+xcrun simctl launch "$WQ_SIMULATOR_UDID" "$BUNDLE" viewer
+for shot in viewer-picture viewer-zoomed viewer-bars viewer-video; do
+    wait_marker "$shot"
+    xcrun simctl io "$WQ_SIMULATOR_UDID" screenshot "$OUT/$shot.png"
+done
+wait_marker viewer-done
+xcrun simctl terminate "$WQ_SIMULATOR_UDID" "$BUNDLE"
 # The Apps list under the theme.
 xcrun simctl launch "$WQ_SIMULATOR_UDID" "$BUNDLE" apps-list
 wait_marker apps-list-shown
@@ -142,4 +150,4 @@ xcrun simctl terminate "$WQ_SIMULATOR_UDID" "$BUNDLE"
 xcrun simctl launch "$WQ_SIMULATOR_UDID" "$BUNDLE" wifi-upload
 wait_marker wifi-upload-done
 xcrun simctl terminate "$WQ_SIMULATOR_UDID" "$BUNDLE"
-printf 'UIKit navigation, reconstruction, background/foreground, relaunch, windows, Wi-Fi upload, text search, compact list, Apps list, picture, folder merge and disk usage checks: PASS\nArtifacts: %s\n' "$OUT"
+printf 'UIKit navigation, reconstruction, background/foreground, relaunch, windows, Wi-Fi upload, text search, compact list, Apps list, picture and video viewer, folder merge and disk usage checks: PASS\nArtifacts: %s\n' "$OUT"
