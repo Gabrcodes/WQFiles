@@ -90,8 +90,11 @@ static void wq_lab_try(NSMutableArray<NSString *> *lines, NSString *what,
                        NSString *provider, NSString *domain, NSString *item, NSString *expected)
 {
     NSString *resolved = nil;
-    int64_t handle = wq_hotdog_lab_resolve_item(provider, domain, item, &resolved);
+    NSString *error = nil;
+    int64_t handle = wq_hotdog_lab_resolve_item(provider, domain, item, &resolved, &error);
     wq_lab_report(lines, what, handle, resolved, expected);
+    if (handle < 0 && error.length)
+        wq_lab_emit(lines, @"INFO   reason: %@", error);
 }
 
 #pragma mark - experiments
@@ -123,13 +126,17 @@ static BOOL wq_lab_baseline(NSMutableArray<NSString *> *lines)
 {
     wq_lab_emit(lines, @"== baseline ==");
     NSString *resolved = nil;
+    NSString *error = nil;
     int64_t photos = wq_hotdog_lab_resolve_item(@"com.apple.mobileslideshow.PhotosFileProvider",
-                                                @"", @"../../../../..", &resolved);
+                                                @"", @"../../../../..", &resolved, &error);
     wq_lab_report(lines, @"Photos ../../../../.. (mobile root)", photos, resolved, @"/private/var/mobile");
+    if (photos < 0 && error.length) wq_lab_emit(lines, @"INFO   reason: %@", error);
     resolved = nil;
+    error = nil;
     int64_t fid = wq_hotdog_lab_resolve_item(@"com.apple.FileProvider.LocalStorage",
-                                             @"", @"fid=1", &resolved);
+                                             @"", @"fid=1", &resolved, &error);
     wq_lab_report(lines, @"LocalStorage fid=1", fid, resolved, nil);
+    if (fid < 0 && error.length) wq_lab_emit(lines, @"INFO   reason: %@", error);
     return photos >= 0 || fid >= 0;
 }
 
@@ -206,7 +213,7 @@ static void wq_lab_fid_sampling(NSMutableArray<NSString *> *lines, CFAbsoluteTim
         probes++;
         NSString *resolved = nil;
         int64_t handle = wq_hotdog_lab_resolve_item(@"com.apple.FileProvider.LocalStorage", @"",
-                                                    [NSString stringWithFormat:@"fid=%llu", i], &resolved);
+                                                    [NSString stringWithFormat:@"fid=%llu", i], &resolved, NULL);
         if (handle >= 0) {
             hits++;
             [paths addObject:resolved ?: @"?"];
@@ -220,7 +227,7 @@ static void wq_lab_fid_sampling(NSMutableArray<NSString *> *lines, CFAbsoluteTim
         probes++;
         NSString *resolved = nil;
         int64_t handle = wq_hotdog_lab_resolve_item(@"com.apple.FileProvider.LocalStorage", @"",
-                                                    [NSString stringWithFormat:@"fid=%llu", i], &resolved);
+                                                    [NSString stringWithFormat:@"fid=%llu", i], &resolved, NULL);
         if (handle >= 0) {
             hits++;
             [paths addObject:resolved ?: @"?"];
@@ -282,9 +289,10 @@ static void wq_lab_plain(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadl
 }
 
 // Which mach services the sandbox lets this app look up, and which answer a
-// connection. sandbox_check's raw value is reported as-is (the man page says
-// 1 = allow, 0 = deny, -1 = error; WQHotdog.m reads > 0 as denied — the
-// connection result below is the ground truth).
+// connection. The working VoiceShortcuts.xpc route answers sandbox_check 0 and
+// WQHotdog.m reads > 0 as denied, so 0 is reported as allowed, > 0 as denied.
+// A resumed connection proves little (the lookup is lazy), so it is reported
+// as INFO, not as a hit.
 static void wq_lab_mach(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadline)
 {
     wq_lab_emit(lines, @"== mach-service probes ==");
@@ -331,7 +339,8 @@ static void wq_lab_mach(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadli
             wq_lab_emit(lines, @"MISS %@ interrupted (%@ %ld), sandbox_check raw=%d", name,
                         interrupted.domain ?: @"?", (long)interrupted.code, raw);
         } else {
-            wq_lab_emit(lines, @"HIT %@ alive (no interruption in 1.2s), sandbox_check raw=%d", name, raw);
+            wq_lab_emit(lines, @"INFO %@ resumed without interruption (lazy lookup, not proof), sandbox_check raw=%d (%@)",
+                        name, raw, raw == 0 ? @"allowed" : (raw > 0 ? @"denied" : @"error"));
         }
         [conn invalidate];
     }

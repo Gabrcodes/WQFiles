@@ -148,8 +148,11 @@ WQHotdogServiceState wq_hotdog_probe_service(NSTimeInterval *_Nullable seconds, 
 // "fp:/<blob>/<provider>/<domain>/<item>" is built, sent to siriactionsd and
 // the token consumed. Returns the handle (>= 0) or a negative code like
 // wq_hotdog_token (-2 no connection, -4 no carrier/daemon refused, -5 token
-// could not be consumed). *outPath gets the resolved path when non-NULL.
-int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item, NSString *_Nullable *_Nullable outPath);
+// could not be consumed). *outPath gets the resolved path when non-NULL;
+// *outError gets why the resolve failed when non-NULL.
+int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item,
+                                   NSString *_Nullable *_Nullable outPath,
+                                   NSString *_Nullable *_Nullable outError);
 
 // The inode of a path through the same walk wq_hotdog_token uses (lstat
 // first, then granting each directory from the data-volume boot root).

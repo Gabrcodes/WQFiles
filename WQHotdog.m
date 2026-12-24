@@ -964,9 +964,9 @@ static BOOL wq_hd_carrier_search(NSData **outBM, NSString **outBlob)
         NSString *reason = WQLocalized(@"no FileProvider carrier; choose a folder under On My iPhone in hotd0g Local Setup");
         wq_log(@"hotdog: %@", reason);
         wq_hd_set_status(reason);
-    } else if (outBM && outBlob) {
-        *outBM = bm;
-        *outBlob = blob;
+    } else {
+        if (outBM) *outBM = bm;
+        if (outBlob) *outBlob = blob;
     }
     return ok;
 }
@@ -1537,22 +1537,39 @@ static BOOL wq_hd_resolve_bookmark(NSData *bm, NSString **outPath, NSData **outS
 
 // Forge "fp:/<blob>/<provider>/<domain>/<item>", resolve it and consume the
 // token. Returns the handle (>= 0) and the resolved path, or a negative code.
-static int64_t wq_hd_resolve_item(NSString *provider, NSString *domain, NSString *item, NSString **outPath)
+// *outError (optional) receives why the resolve failed.
+static int64_t wq_hd_resolve_item_ex(NSString *provider, NSString *domain, NSString *item,
+                                     NSString **outPath, NSString **outError)
 {
     if (outPath) *outPath = nil;
+    if (outError) *outError = nil;
     NSData *carrier = nil;
     NSString *blob = nil;
-    if (!wq_hd_carrier(&carrier, &blob)) return -4;
+    if (!wq_hd_carrier(&carrier, &blob)) {
+        if (outError) *outError = @"no carrier";
+        return -4;
+    }
     NSString *fpid = [NSString stringWithFormat:@"fp:/%@/%@/%@/%@", blob, provider, domain ?: @"", item];
     NSData *forged = wq_bm_rebuild(carrier, 0x2070, [fpid dataUsingEncoding:NSUTF8StringEncoding], 0x0101);
-    if (!forged) return -4;
+    if (!forged) {
+        if (outError) *outError = @"bookmark rebuild failed";
+        return -4;
+    }
     NSString *resolved = nil;
     NSData *scope = nil;
-    if (!wq_hd_resolve_bookmark(forged, &resolved, &scope, 8.0, NULL)) return -4;
+    if (!wq_hd_resolve_bookmark(forged, &resolved, &scope, 8.0, outError)) return -4;
     int64_t handle = wq_hd_consume_scope(scope);
-    if (handle < 0) return -5;
+    if (handle < 0) {
+        if (outError && !*outError) *outError = @"the scope token could not be consumed";
+        return -5;
+    }
     if (outPath) *outPath = resolved;
     return handle;
+}
+
+static int64_t wq_hd_resolve_item(NSString *provider, NSString *domain, NSString *item, NSString **outPath)
+{
+    return wq_hd_resolve_item_ex(provider, domain, item, outPath, NULL);
 }
 
 static NSMutableDictionary<NSString *, NSNumber *> *gHDKnownInodes;
@@ -1917,9 +1934,10 @@ NSArray<NSString *> *wq_hotdog_list_dir(NSString *path)
 
 #pragma mark - lab access (WQLab)
 
-int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item, NSString **outPath)
+int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item,
+                                   NSString **outPath, NSString **outError)
 {
-    return wq_hd_resolve_item(provider, domain, item, outPath);
+    return wq_hd_resolve_item_ex(provider, domain, item, outPath, outError);
 }
 
 unsigned long long wq_hotdog_lab_inode(NSString *path)
@@ -1981,10 +1999,12 @@ int64_t wq_hotdog_token(NSString *path) { (void)path; return -2; }
 
 NSArray<NSString *> *wq_hotdog_list_dir(NSString *path) { (void)path; return nil; }
 
-int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item, NSString **outPath)
+int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item,
+                                   NSString **outPath, NSString **outError)
 {
     (void)provider; (void)domain; (void)item;
     if (outPath) *outPath = nil;
+    if (outError) *outError = @"not on a device";
     return -2;
 }
 unsigned long long wq_hotdog_lab_inode(NSString *path) { (void)path; return 0; }
