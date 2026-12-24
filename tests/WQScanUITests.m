@@ -899,6 +899,47 @@ static void runWifiUploadTest(void)
                 if (view != first.contentView && !view.hidden && view.frame.size.height <= 1.0 && view.frame.origin.y < 0.5
                     && view.frame.size.width > first.bounds.size.width / 2) edgeShown = YES;
             require(!edgeShown, @"apps-no-line-above-first-row");
+            // A running scan changes the header, not the rows, and an icon
+            // that arrives must not fade them (the text went lighter and darker).
+            NSUInteger running = [task beginFresh:YES cancel:^{}];
+            [task progress:@"Measuring 1/9…" fraction:0.1f generation:running];
+            [apps.tableView layoutIfNeeded];
+            NSArray<UITableViewCell *> *before = apps.tableView.visibleCells;
+            [task progress:@"Measuring 2/9…" fraction:0.2f generation:running];
+            [apps.tableView layoutIfNeeded];
+            NSArray<UITableViewCell *> *after = apps.tableView.visibleCells;
+            BOOL sameRows = before.count > 0 && before.count == after.count;
+            for (NSUInteger i = 0; sameRows && i < before.count; i++) sameRows = before[i] == after[i];
+            require(sameRows, @"apps-scan-progress-keeps-rows");
+            NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObject:[apps.tableView headerViewForSection:0]];
+            BOOL progressShown = NO;
+            while (views.count) {
+                UIView *view = views.lastObject;
+                [views removeLastObject];
+                [views addObjectsFromArray:view.subviews];
+                if ([view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqualToString:@"Measuring 2/9…"]) progressShown = YES;
+            }
+            require(progressShown, @"apps-scan-progress-updates-header");
+            UIListContentConfiguration *stale = [UIListContentConfiguration cellConfiguration];
+            stale.text = @"stale";
+            after.firstObject.contentConfiguration = stale;
+            [NSNotificationCenter.defaultCenter postNotificationName:WQStoreIconsChangedNotification object:nil];
+            [apps.tableView layoutIfNeeded];
+            UIListContentConfiguration *fresh = (UIListContentConfiguration *)after.firstObject.contentConfiguration;
+            require([fresh.text isEqualToString:names[0]], @"apps-icons-redraw-rows");
+            BOOL fades = NO;
+            [views addObject:apps.tableView];
+            while (views.count) {
+                UIView *view = views.lastObject;
+                [views removeLastObject];
+                [views addObjectsFromArray:view.subviews];
+                if ([view isKindOfClass:UITableViewCell.class] && view.layer.animationKeys.count) fades = YES;
+            }
+            NSArray<UITableViewCell *> *redrawn = apps.tableView.visibleCells;
+            BOOL inPlace = redrawn.count == after.count;
+            for (NSUInteger i = 0; inPlace && i < after.count; i++) inPlace = redrawn[i] == after[i];
+            require(!fades && inPlace, @"apps-icons-do-not-fade-rows");
+            [task finish:@{@"rows": rows, @"note": @"", @"complete": @YES} generation:running];
             mark(@"apps-list-shown");
         });
         return;

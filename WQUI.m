@@ -1130,7 +1130,11 @@ void wq_reload_visible_rows(UITableView *tableView)
     for (NSInteger s = 0; same && s < sections; s++)
         same = [source tableView:tableView numberOfRowsInSection:s] == [tableView numberOfRowsInSection:s];
     if (!same) { [tableView reloadData]; return; }
-    [tableView reloadRowsAtIndexPaths:rows withRowAnimation:UITableViewRowAnimationNone];
+    // In place, in the same cells. Reloading rows swaps each cell and fades
+    // the old one into the new one, also with animation "None": on clear rows
+    // (the themes) the text went lighter and darker for every icon that
+    // arrived during a scan. Without the fade both showed for one frame.
+    [tableView reconfigureRowsAtIndexPaths:rows];
 }
 
 // Rounded app icon for a bundle id, cached. Falls back to the closest parent
@@ -1197,8 +1201,11 @@ static UIImage *wq_app_icon_found(NSString *bundleID, BOOL *found)
         if (![warming containsObject:bundleID]) {
             [warming addObject:bundleID];
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                BOOL changed = NO;
+                // Already there when a running scan was faster: the row
+                // showing the tile still has to hear of it.
+                BOOL cached = [wq_icon_cache() objectForKey:bundleID] != nil, changed = NO;
                 wq_app_icon_found(bundleID, &changed);
+                changed = changed || cached;
                 dispatch_async(dispatch_get_main_queue(), ^{
                     [warming removeObject:bundleID];
                     if (changed)

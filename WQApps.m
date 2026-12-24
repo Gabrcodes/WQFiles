@@ -598,6 +598,8 @@ static const NSUInteger kWQCompareShown = 300;
     NSString *_query;
     NSString *_status;
     float _fraction;   // progress bar under the status; negative hides it
+    WQProgressHeaderView *_measuredHeader;   // never shown; see progressHeaderHeight
+    CGFloat _shownHeaderHeight;              // its height for what the table last laid out
     BOOL _busy;
     WQScanCancellation *_scanCancellation;
     NSUInteger _scanGeneration;
@@ -1823,6 +1825,7 @@ static BOOL wq_dir_size_cancellable(NSString *dir, NSString *taskID, WQScanCance
         _shownScanResult = result;
         [self rebuildVisibleApps];
     }
+    BOOL wasScanning = _scanning;
     _scanning = _scanTask.running;
     _fraction = _scanning && !_scanTask.paused ? _scanTask.fraction : -1;
     if (!_mutating) _status = _scanning ? (_scanTask.paused ? WQLocalized(@"Scan paused") :
@@ -1846,7 +1849,7 @@ static BOOL wq_dir_size_cancellable(NSString *dir, NSString *taskID, WQScanCance
     else if (prompt || activelyScanning) self.navigationItem.prompt = prompt;
     _listNote = covered ? prompt : nil;
     if (!_scanning) [self.refreshControl endRefreshing];
-    [self.tableView reloadData];
+    if (resultChanged || !wasScanning || !_scanning || ![self updateProgressHeader]) [self.tableView reloadData];
     // New bar buttons only when they change: built for every measured app,
     // they closed an open Sort menu hundreds of times per scan.
     NSInteger buttonState = 1 + (_scanTask.running ? 1 : 0) + (_scanTask.userPaused ? 2 : 0);
@@ -1861,6 +1864,32 @@ static BOOL wq_dir_size_cancellable(NSString *dir, NSString *taskID, WQScanCance
     }
     if (self.navigationController) wq_set_tab_busy(self.navigationController, WQLocalizedNullable(@"Apps"), !_scanTask.running ? WQTabBusyNone : wq_scan_task_waiting(_scanTask) ? WQTabBusyWaiting : WQTabBusyRunning);
     if (resultChanged && !_scanning && (self.view.window || _restoreBundleID)) [self refreshBackups];
+}
+
+// A scan's progress changes the header only: the rows stay as they are
+// instead of being built again for every measured app. NO when the table has
+// to be laid out again (the header's height or the number of rows changed).
+- (BOOL)updateProgressHeader
+{
+    UITableView *table = self.tableView;
+    if (table.numberOfSections != 1 || [table numberOfRowsInSection:0] != [self tableView:table numberOfRowsInSection:0]) return NO;
+    if ([self progressHeaderHeight] != _shownHeaderHeight) return NO;
+    // Nil while scrolled away: it gets the current text when it comes back.
+    UIView *header = [table headerViewForSection:0];
+    if ([header isKindOfClass:WQProgressHeaderView.class])
+        [(WQProgressHeaderView *)header setText:[self headerText] fraction:_status ? _fraction : -1];
+    return YES;
+}
+
+// Measured on a view of its own, so it can be compared while the real header
+// is scrolled away.
+- (CGFloat)progressHeaderHeight
+{
+    if (!_measuredHeader) _measuredHeader = [[WQProgressHeaderView alloc] initWithReuseIdentifier:nil];
+    [_measuredHeader setText:[self headerText] fraction:_status ? _fraction : -1];
+    return ceil([_measuredHeader.contentView systemLayoutSizeFittingSize:CGSizeMake(self.tableView.bounds.size.width, 0)
+                                           withHorizontalFittingPriority:UILayoutPriorityRequired
+                                                 verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height);
 }
 
 - (void)toggleScan
@@ -2434,6 +2463,7 @@ static void WQAppScanWatch(WQScanCancellation *cancellation, NSUInteger lastSeri
     WQProgressHeaderView *header = [tableView dequeueReusableHeaderFooterViewWithIdentifier:@"progress"]
         ?: [[WQProgressHeaderView alloc] initWithReuseIdentifier:@"progress"];
     [header setText:[self headerText] fraction:_status ? _fraction : -1];
+    _shownHeaderHeight = [self progressHeaderHeight];
     return header;
 }
 
