@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Zmień nazwę kopii zapasowej…";
 "Rename which backup?" = "Której kopii zapasowej zmienić nazwę?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Zmienia się tylko nazwa wyświetlana w WQ Files. Pozostaw puste, aby znów wyświetlać pierwotną nazwę.";
+"Save to Files…" = "Zachowaj w Plikach…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Pominięto: %lu. Tych elementów nie udało się odczytać albo są to dowiązania lub pliki specjalne.";

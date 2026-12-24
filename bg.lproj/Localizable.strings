@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Преименуване на резервно копие…";
 "Rename which backup?" = "Кое резервно копие да бъде преименувано?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Променя се само името, показвано в WQ Files. Оставете го празно, за да се показва отново първоначалното име.";
+"Save to Files…" = "Запазване във Файлове…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Пропуснати: %lu. Тези елементи не можаха да бъдат прочетени или са връзки или специални файлове.";

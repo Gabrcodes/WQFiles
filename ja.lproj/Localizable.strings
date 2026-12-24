@@ -1485,3 +1485,5 @@
 "Rename Backup…" = "バックアップの名前を変更…";
 "Rename which backup?" = "どのバックアップの名前を変更しますか？";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "変更されるのはWQ Filesに表示される名前だけです。空欄にすると元の名前の表示に戻ります。";
+"Save to Files…" = "“ファイル”に保存…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "除外: %lu。これらの項目は読み取れなかったか、リンクまたは特殊ファイルです。";

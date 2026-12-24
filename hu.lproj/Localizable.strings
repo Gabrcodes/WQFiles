@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Biztonsági mentés átnevezése…";
 "Rename which backup?" = "Melyik biztonsági mentést nevezi át?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Csak a WQ Filesban megjelenő név változik. Hagyja üresen, hogy újra az eredeti név jelenjen meg.";
+"Save to Files…" = "Mentés a Fájlokba…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Kihagyva: %lu. Ezeket az elemeket nem sikerült beolvasni, vagy hivatkozások, illetve speciális fájlok.";

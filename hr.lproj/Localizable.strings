@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Preimenuj sigurnosnu kopiju…";
 "Rename which backup?" = "Koju sigurnosnu kopiju želite preimenovati?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Mijenja se samo naziv prikazan u aplikaciji WQ Files. Ostavite ga praznim da se ponovno prikaže izvorni naziv.";
+"Save to Files…" = "Spremi u Datoteke…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Izostavljeno: %lu. Te stavke nije bilo moguće pročitati ili su poveznice ili posebne datoteke.";

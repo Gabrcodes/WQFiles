@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "重命名备份…";
 "Rename which backup?" = "重命名哪个备份？";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "只更改在 WQ Files 中显示的名称。留空则恢复显示原名称。";
+"Save to Files…" = "存储到“文件”…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "已略过：%lu 个。这些项目无法读取，或是链接或特殊文件。";

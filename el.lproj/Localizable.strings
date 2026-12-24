@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Μετονομασία αντιγράφου ασφαλείας…";
 "Rename which backup?" = "Ποιο αντίγραφο ασφαλείας θέλετε να μετονομάσετε;";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Αλλάζει μόνο το όνομα που εμφανίζεται στο WQ Files. Αφήστε το κενό για να εμφανίζεται ξανά το αρχικό όνομα.";
+"Save to Files…" = "Αποθήκευση στα Αρχεία…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Παραλείφθηκαν: %lu. Αυτά τα στοιχεία δεν ήταν δυνατό να διαβαστούν ή είναι σύνδεσμοι ή ειδικά αρχεία.";

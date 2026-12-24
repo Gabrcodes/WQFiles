@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Yedeği Yeniden Adlandır…";
 "Rename which backup?" = "Hangi yedek yeniden adlandırılsın?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Yalnızca WQ Files'da gösterilen ad değişir. Özgün adı yeniden göstermek için boş bırakın.";
+"Save to Files…" = "Dosyalar'a Kaydet…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Dışarıda bırakılan: %lu. Bu öğeler okunamadı ya da bağlantı veya özel dosya.";

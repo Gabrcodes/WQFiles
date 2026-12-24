@@ -1485,3 +1485,5 @@
 "Rename Backup…" = "Pervadinti atsarginę kopiją…";
 "Rename which backup?" = "Kurią atsarginę kopiją pervadinti?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Pasikeičia tik WQ Files rodomas pavadinimas. Palikite tuščią, kad vėl būtų rodomas pradinis pavadinimas.";
+"Save to Files…" = "Įrašyti į „Failai“…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Praleista: %lu. Šių elementų nepavyko nuskaityti arba tai nuorodos ar specialūs failai.";

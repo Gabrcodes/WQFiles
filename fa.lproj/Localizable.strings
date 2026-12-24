@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "تغییر نام نسخه پشتیبان…";
 "Rename which backup?" = "نام کدام نسخه پشتیبان تغییر کند؟";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "فقط نامی که در WQ Files نشان داده می‌شود تغییر می‌کند. برای نمایش دوبارهٔ نام اصلی، آن را خالی بگذارید.";
+"Save to Files…" = "ذخیره در فایل‌ها…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "کنار گذاشته‌شده: %lu. این موارد خوانده نشدند، یا پیوند یا فایل ویژه هستند.";

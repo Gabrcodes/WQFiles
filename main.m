@@ -1753,6 +1753,23 @@ static WQArchiveIO *wq_app_archive_io(void)
     return io;
 }
 
+// The Share button of a selection: Save to Files and the names or paths as
+// text. One button with a menu, since a seventh didn't fit on an iPhone SE.
+static UIBarButtonItem *wq_selection_share_item(NSString *textTitle, void (^save)(void), void (^text)(UIBarButtonItem *item))
+{
+    UIBarButtonItem *item = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"square.and.arrow.up"]
+                                                             style:UIBarButtonItemStylePlain target:nil action:nil];
+    item.accessibilityLabel = WQLocalizedNullable(@"Share");
+    __weak UIBarButtonItem *weakItem = item;
+    item.menu = [UIMenu menuWithChildren:@[
+        [UIAction actionWithTitle:WQLocalized(@"Save to Files…") image:[UIImage systemImageNamed:@"square.and.arrow.up.on.square"] identifier:nil
+                          handler:^(UIAction *__unused a) { save(); }],
+        [UIAction actionWithTitle:textTitle image:[UIImage systemImageNamed:@"list.bullet"] identifier:nil
+                          handler:^(UIAction *__unused a) { if (weakItem) text(weakItem); }],
+    ]];
+    return item;
+}
+
 static NSString *wq_temp_work_dir(NSString *prefix)
 {
     NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:
@@ -3240,14 +3257,14 @@ static NSString *wq_search_limit_text(NSUInteger limit)
         del.accessibilityLabel = WQLocalizedNullable(@"Delete");
         del.tintColor = UIColor.systemRedColor;
         // Results come from many folders, so their full paths.
-        UIBarButtonItem *names = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"list.bullet"]
-                                                                  style:UIBarButtonItemStylePlain target:self action:@selector(shareSelectedPaths:)];
-        names.accessibilityLabel = WQLocalizedNullable(@"Share Paths");
+        __weak typeof(self) weakSelf = self;
+        UIBarButtonItem *share = wq_selection_share_item(WQLocalized(@"Share Paths"), ^{ [weakSelf saveSelectedToFiles]; },
+                                                         ^(UIBarButtonItem *item) { [weakSelf shareSelectedPaths:item]; });
         UIBarButtonItem *copy = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"doc.on.doc"]
                                                                  style:UIBarButtonItemStylePlain target:self action:@selector(copySelected)];
         copy.accessibilityLabel = WQLocalizedNullable(@"Copy");
-        move.enabled = copy.enabled = del.enabled = names.enabled = _selected.count > 0;
-        self.toolbarItems = wq_deleting_allowed() ? @[move, flex, copy, flex, names, flex, del] : @[move, flex, copy, flex, names];
+        move.enabled = copy.enabled = del.enabled = share.enabled = _selected.count > 0;
+        self.toolbarItems = wq_deleting_allowed() ? @[move, flex, copy, flex, share, flex, del] : @[move, flex, copy, flex, share];
     } else {
         self.toolbarItems = nil;
     }
@@ -3347,6 +3364,13 @@ static NSArray<WQItem *> *wq_outermost_items(NSArray<WQItem *> *items)
 }
 
 // Copy (#112): like Move, the destination is picked by opening it.
+- (void)saveSelectedToFiles
+{
+    NSMutableArray<NSString *> *paths = [NSMutableArray new];
+    for (WQItem *item in wq_outermost_items([self selectedMatches])) [paths addObject:item.path];
+    wq_save_to_files(self, paths);
+}
+
 - (void)copySelected
 {
     NSArray<WQItem *> *items = wq_outermost_items([self selectedMatches]);
@@ -3579,6 +3603,12 @@ static NSArray<WQItem *> *wq_outermost_items(NSArray<WQItem *> *items)
             [actions addObject:[UIAction actionWithTitle:WQLocalizedNullable(@"Share") image:[UIImage systemImageNamed:@"square.and.arrow.up"]
                                               identifier:nil handler:^(UIAction *__unused a) {
                 if (weakSelf) wq_share(weakSelf, item.path, weakSource);
+            }]];
+        }
+        if (!item.isLink && (item.isDir || item.isRegular)) {
+            [actions addObject:[UIAction actionWithTitle:WQLocalized(@"Save to Files…") image:[UIImage systemImageNamed:@"square.and.arrow.up.on.square"]
+                                              identifier:nil handler:^(UIAction *__unused a) {
+                if (weakSelf) wq_save_to_files(weakSelf, @[item.path]);
             }]];
         }
         [actions addObject:[UIAction actionWithTitle:WQLocalizedNullable(@"Copy Path") image:[UIImage systemImageNamed:@"doc.on.doc"]
@@ -5412,12 +5442,14 @@ static NSSet<NSString *> *wq_backed_up_bundle_ids(void)
         UIBarButtonItem *del = tool(@"trash", WQLocalizedNullable(@"Delete"), @selector(deleteSelectedFiles));
         del.tintColor = UIColor.systemRedColor;
         UIBarButtonItem *rename = tool(@"pencil", WQLocalizedNullable(@"Rename"), @selector(renameSelectedFile));
-        UIBarButtonItem *names = tool(@"list.bullet", WQLocalizedNullable(@"Share Names"), @selector(shareSelectedNames:));
         UIBarButtonItem *copy = tool(@"doc.on.doc", WQLocalizedNullable(@"Copy"), @selector(copySelectedFiles));
-        move.enabled = copy.enabled = zip.enabled = del.enabled = names.enabled = any;
+        __weak typeof(self) weakSelf = self;
+        UIBarButtonItem *share = wq_selection_share_item(WQLocalized(@"Share Names"), ^{ [weakSelf saveSelectedToFiles]; },
+                                                         ^(UIBarButtonItem *item) { [weakSelf shareSelectedNames:item]; });
+        move.enabled = copy.enabled = zip.enabled = del.enabled = share.enabled = any;
         rename.enabled = _selectedFiles.count == 1;   // issue #41
-        self.toolbarItems = wq_deleting_allowed() ? @[move, flex, copy, flex, rename, flex, zip, flex, names, flex, del]
-                                                  : @[move, flex, copy, flex, rename, flex, zip, flex, names];
+        self.toolbarItems = wq_deleting_allowed() ? @[move, flex, copy, flex, rename, flex, zip, flex, share, flex, del]
+                                                  : @[move, flex, copy, flex, rename, flex, zip, flex, share];
     } else if (gWQMovePaths.count) {
         UIBarButtonItem *cancel = [[UIBarButtonItem alloc] initWithTitle:WQLocalizedNullable(@"Cancel") style:UIBarButtonItemStylePlain
                                                                   target:self action:@selector(cancelMove)];
@@ -5545,6 +5577,12 @@ static NSSet<NSString *> *wq_backed_up_bundle_ids(void)
 {
     if (!item.identity || item.isLink || !(item.isRegular || item.isDir)) return;
     wq_start_copy(self, @[item.path], @[item.identity]);
+}
+
+// The selection stays: Cancel in the folder chooser loses nothing.
+- (void)saveSelectedToFiles
+{
+    wq_save_to_files(self, [self selectedFilePaths]);
 }
 
 - (void)copySelectedFiles
@@ -6571,6 +6609,13 @@ static NSSet<NSString *> *wq_backed_up_bundle_ids(void)
                 WQItem *latest = currentItem();
                 UIView *cell = sourceView();
                 if (latest && weakSelf) wq_share_folder(weakSelf, latest.path, nil, cell);
+            }]];
+        }
+        if (!current.isLink && (current.isDir || current.isRegular)) {   // #143
+            [actions addObject:[UIAction actionWithTitle:WQLocalized(@"Save to Files…") image:[UIImage systemImageNamed:@"square.and.arrow.up.on.square"]
+                                              identifier:nil handler:^(UIAction *__unused a) {
+                WQItem *latest = currentItem();
+                if (latest && weakSelf) wq_save_to_files(weakSelf, @[latest.path]);
             }]];
         }
         if (!current.isDir && current.isRegular) {
@@ -14164,6 +14209,7 @@ int main(int argc, char *argv[])
         // Temporary media copies and share exports left by earlier runs.
         wq_media_sweep_stale();
         wq_share_sweep_stale_exports();
+        wq_show_in_files_app();
         // A crash of the previous run goes into the Log, and this run records
         // its own. First of all, so a crash during startup is caught too.
         NSString *crashDir = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject

@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Endurnefna afrit…";
 "Rename which backup?" = "Hvaða afrit viltu endurnefna?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Aðeins heitið sem birtist í WQ Files breytist. Hafðu það autt til að birta upprunalega heitið aftur.";
+"Save to Files…" = "Vista í Files…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Sleppt: %lu. Ekki tókst að lesa þessi atriði, eða þau eru tenglar eða sérstakar skrár.";

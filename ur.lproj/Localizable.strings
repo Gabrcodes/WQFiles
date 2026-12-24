@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "بیک اپ کا نام تبدیل کریں…";
 "Rename which backup?" = "کس بیک اپ کا نام تبدیل کرنا ہے؟";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "صرف WQ Files میں دکھایا جانے والا نام بدلتا ہے۔ اصل نام دوبارہ دکھانے کے لیے اسے خالی چھوڑ دیں۔";
+"Save to Files…" = "فائلز میں محفوظ کریں…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "چھوڑے گئے: %lu۔ یہ آئٹمز پڑھے نہیں جا سکے، یا یہ لنکس یا خاص فائلیں ہیں۔";

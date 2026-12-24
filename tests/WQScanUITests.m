@@ -9,6 +9,7 @@
 #import "../WQDir.h"
 #import "../WQWindows.h"
 #import "../WQWebServer.h"
+#import "../WQSharing.h"
 #import "../WQPlistEditor.h"
 #import <objc/message.h>
 #include <sys/stat.h>
@@ -33,6 +34,12 @@ static void require(BOOL condition, NSString *name)
 {
     if (!condition) { mark([@"FAIL-" stringByAppendingString:name]); exit(1); }   // no crash report
     NSLog(@"PASS: %@", name);
+}
+// Runs next once host presents a controller of this class, or after `tries` half seconds.
+static void whenPresented(UIViewController *host, Class type, int tries, dispatch_block_t next)
+{
+    if ([wq_presentation_host(host).presentedViewController isKindOfClass:type] || tries <= 0) { next(); return; }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ whenPresented(host, type, tries - 1, next); });
 }
 // A two-second video of one color.
 static void writeVideo(NSString *path)
@@ -363,6 +370,79 @@ static void runWifiUploadTest(void)
                             UIAlertController *note = (UIAlertController *)folder.presentedViewController;
                             require([note isKindOfClass:UIAlertController.class] && [note.message containsString:@"1"], @"move-reports-replaced-files");
                             mark(@"move-done");
+                        });
+                    });
+                });
+            });
+        });
+        return;
+    }
+    if ([arguments containsObject:@"save-files"]) {
+        // Save to Files copies folders as they are, says what it leaves out,
+        // opens the folder chooser and cleans up; Documents is never empty (#143).
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+        NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/SaveFixture"];
+        NSString *inner = [dir stringByAppendingPathComponent:@"Album/Inner"], *photo = [inner stringByAppendingPathComponent:@"photo.txt"];
+        NSString *secret = [dir stringByAppendingPathComponent:@"Album/secret.txt"], *note = [dir stringByAppendingPathComponent:@"note.txt"];
+        chmod(secret.fileSystemRepresentation, 0600);
+        [fm removeItemAtPath:dir error:nil];
+        [fm createDirectoryAtPath:inner withIntermediateDirectories:YES attributes:nil error:nil];
+        [fm createDirectoryAtPath:[dir stringByAppendingPathComponent:@"Album/Empty"] withIntermediateDirectories:YES attributes:nil error:nil];
+        for (NSString *path in @[photo, secret, note]) [@"content" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        NSDate *old = [NSDate dateWithTimeIntervalSince1970:1000000000];
+        [fm setAttributes:@{ NSFileModificationDate: old } ofItemAtPath:photo error:nil];
+        chmod(secret.fileSystemRepresentation, 0);
+        [fm createSymbolicLinkAtPath:[dir stringByAppendingPathComponent:@"Album/link"] withDestinationPath:note error:nil];
+        for (NSString *name in [fm contentsOfDirectoryAtPath:documents error:nil]) if (![name hasPrefix:@"."]) [fm removeItemAtPath:[documents stringByAppendingPathComponent:name] error:nil];
+        wq_show_in_files_app();
+        WQDirViewController *folder = [[WQDirViewController alloc] initWithPath:dir title:@"SaveFixture"];
+        self.window.rootViewController = [[UINavigationController alloc] initWithRootViewController:folder];
+        [self.window makeKeyAndVisible];
+        void (^later)(double, dispatch_block_t) = ^(double seconds, dispatch_block_t block) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
+        };
+        NSArray<NSString *> *(^exports)(void) = ^NSArray<NSString *> * {
+            NSMutableArray *found = [NSMutableArray new];
+            for (NSString *name in [fm contentsOfDirectoryAtPath:NSTemporaryDirectory() error:nil])
+                if ([name hasPrefix:@"WQShare-"]) [found addObject:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
+            return found;
+        };
+        for (NSString *stale in exports()) [fm removeItemAtPath:stale error:nil];
+        later(1.0, ^{
+            require([fm fileExistsAtPath:wq_backup_root()], @"documents-not-empty");
+            ((void (*)(id, SEL))objc_msgSend)(folder, NSSelectorFromString(@"enterFileSelection"));
+            ((void (*)(id, SEL))objc_msgSend)(folder, NSSelectorFromString(@"selectAllFiles"));
+            later(1.0, ^{
+                mark(@"save-files-bar");
+                later(3.0, ^{
+                    ((void (*)(id, SEL))objc_msgSend)(folder, NSSelectorFromString(@"saveSelectedToFiles"));
+                    later(2.5, ^{
+                        UIAlertController *ask = (UIAlertController *)wq_presentation_host(folder).presentedViewController;
+                        require([ask isKindOfClass:UIAlertController.class] && ask.actions.count == 2 && [ask.message containsString:@"2"], @"save-files-says-what-is-left-out");
+                        NSString *out = exports().firstObject;
+                        NSString *copied = [out stringByAppendingPathComponent:@"Album/Inner/photo.txt"];
+                        require([[NSString stringWithContentsOfFile:copied encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"content"], @"save-files-copies-folders");
+                        require([[fm attributesOfItemAtPath:copied error:nil].fileModificationDate isEqualToDate:old], @"save-files-keeps-dates");
+                        require([fm fileExistsAtPath:[out stringByAppendingPathComponent:@"Album/Empty"]] && [fm fileExistsAtPath:[out stringByAppendingPathComponent:@"note.txt"]], @"save-files-copies-everything");
+                        require(![fm fileExistsAtPath:[out stringByAppendingPathComponent:@"Album/secret.txt"]] &&
+                                ![fm attributesOfItemAtPath:[out stringByAppendingPathComponent:@"Album/link"] error:nil], @"save-files-leaves-out");
+                        void (^handler)(UIAlertAction *) = [ask.actions[1] valueForKey:@"handler"];
+                        [folder dismissViewControllerAnimated:NO completion:^{ handler(ask.actions[1]); }];
+                        // The system's chooser takes a while the first time it is used.
+                        whenPresented(folder, UIDocumentPickerViewController.class, 40, ^{
+                            UIDocumentPickerViewController *picker = (UIDocumentPickerViewController *)wq_presentation_host(folder).presentedViewController;
+                            require([picker isKindOfClass:UIDocumentPickerViewController.class] && picker.delegate, @"save-files-asks-where");
+                            mark(@"save-files-picker");
+                            later(4.0, ^{
+                                [picker.delegate documentPickerWasCancelled:picker];
+                                [folder dismissViewControllerAnimated:NO completion:nil];
+                                later(1.0, ^{
+                                    require(exports().count == 0, @"save-files-cleans-up");
+                                    require([fm fileExistsAtPath:photo] && [fm fileExistsAtPath:note], @"save-files-keeps-the-originals");
+                                    mark(@"save-files-done");
+                                });
+                            });
                         });
                     });
                 });

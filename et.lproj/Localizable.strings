@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Nimeta varukoopia ümber…";
 "Rename which backup?" = "Millise varukoopia soovite ümber nimetada?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Muutub ainult WQ Filesis kuvatav nimi. Algse nime uuesti kuvamiseks jätke see tühjaks.";
+"Save to Files…" = "Salvesta Failidesse…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Välja jäetud: %lu. Neid üksusi ei saanud lugeda või on need lingid või erifailid.";

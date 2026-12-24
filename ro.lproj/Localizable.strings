@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Redenumește copia de rezervă…";
 "Rename which backup?" = "Ce copie de rezervă doriți să redenumiți?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Se schimbă doar numele afișat în WQ Files. Lăsați-l gol pentru a afișa din nou numele original.";
+"Save to Files…" = "Salvează în Fișiere…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Omise: %lu. Aceste elemente nu au putut fi citite sau sunt linkuri ori fișiere speciale.";

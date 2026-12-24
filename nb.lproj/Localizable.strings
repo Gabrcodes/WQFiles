@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Gi sikkerhetskopien nytt navn…";
 "Rename which backup?" = "Hvilken sikkerhetskopi vil du gi nytt navn?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Bare navnet som vises i WQ Files, endres. La det stå tomt for å vise det opprinnelige navnet igjen.";
+"Save to Files…" = "Arkiver i Filer…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Utelatt: %lu. Disse objektene kunne ikke leses, eller de er lenker eller spesialfiler.";

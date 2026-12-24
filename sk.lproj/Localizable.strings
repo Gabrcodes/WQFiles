@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Premenovať zálohu…";
 "Rename which backup?" = "Ktorú zálohu chcete premenovať?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Zmení sa len názov zobrazený vo WQ Files. Nechajte ho prázdny, aby sa znova zobrazoval pôvodný názov.";
+"Save to Files…" = "Uložiť do Súborov…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Vynechané: %lu. Tieto položky sa nepodarilo prečítať alebo ide o odkazy či špeciálne súbory.";

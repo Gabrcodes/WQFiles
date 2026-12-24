@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Canvia el nom de la còpia…";
 "Rename which backup?" = "De quina còpia de seguretat vols canviar el nom?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Només canvia el nom que es mostra a WQ Files. Deixa'l buit per tornar a mostrar el nom original.";
+"Save to Files…" = "Desa a Fitxers…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Omesos: %lu. Aquests elements no s'han pogut llegir, o són enllaços o fitxers especials.";

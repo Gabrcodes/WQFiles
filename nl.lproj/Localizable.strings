@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Naam van back-up wijzigen…";
 "Rename which backup?" = "Van welke back-up wilt u de naam wijzigen?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Alleen de naam die in WQ Files wordt getoond, verandert. Laat leeg om de oorspronkelijke naam weer te tonen.";
+"Save to Files…" = "Bewaar in Bestanden…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Weggelaten: %lu. Deze onderdelen konden niet worden gelezen, of zijn links of speciale bestanden.";

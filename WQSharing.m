@@ -10,6 +10,8 @@
 #import "WQArchive.h"
 #import <objc/runtime.h>
 #import <sys/stat.h>
+#import <sys/time.h>
+#import <fcntl.h>
 
 @interface WQSharePreparation : NSObject
 @property (nonatomic, weak) UIViewController *host;
@@ -314,4 +316,220 @@ static NSString *wq_zip_name(NSString *dir)
         return [NSString stringWithFormat:@"%@ backups", wq_display_name(bid) ?: bid];
     }
     return dir.lastPathComponent;
+}
+
+#pragma mark - Save to Files
+
+// Owns the copies while the folder chooser is open, and is its delegate.
+@interface WQFilesExport : NSObject <UIDocumentPickerDelegate>
+@property (nonatomic, copy) NSString *exportDir;
+@end
+
+@implementation WQFilesExport
+- (void)documentPicker:(UIDocumentPickerViewController *)__unused controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
+{
+    wq_log(@"save to files: saved %lu item(s)", (unsigned long)urls.count);
+    // A slow place (a USB drive, a server) may still be reading them. What an
+    // ended app leaves behind goes with the stale exports at launch.
+    NSString *exportDir = self.exportDir;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(600 * NSEC_PER_SEC)),
+                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ wq_remove_export(exportDir); });
+}
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)__unused controller
+{
+    NSString *exportDir = self.exportDir;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ wq_remove_export(exportDir); });
+}
+@end
+
+@interface WQExportCopy : NSObject
+@property (nonatomic, copy) BOOL (^cancelled)(void);
+@property (nonatomic, copy) void (^progress)(unsigned long long bytes);
+@property (nonatomic) unsigned long long bytes;
+@property (nonatomic) NSUInteger leftOut;
+@property (nonatomic, copy) NSString *error;
+@end
+
+@implementation WQExportCopy
+
+- (BOOL)fail:(int)code path:(NSString *)path
+{
+    self.error = [NSString stringWithFormat:@"%@: %s", path.lastPathComponent, strerror(code)];
+    return NO;
+}
+
+// Refused by permissions or the sandbox: left out. Anything else is a failure.
+- (BOOL)refused:(int)code path:(NSString *)path
+{
+    if (code != EACCES && code != EPERM) return [self fail:code ?: EIO path:path];
+    self.leftOut++;
+    return YES;
+}
+
+- (BOOL)copyFile:(NSString *)path to:(NSString *)dest
+{
+    int in = wq_open_for_reading(path);
+    if (in < 0) return [self refused:errno path:path];
+    struct stat st;
+    if (fstat(in, &st) != 0) { int code = errno; close(in); return [self fail:code path:path]; }
+    int out = open(dest.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+    if (out < 0) { int code = errno; close(in); return [self fail:code path:path]; }
+    const size_t size = 1 << 20;
+    char *buffer = malloc(size);
+    int code = buffer ? 0 : ENOMEM;
+    BOOL stopped = NO;
+    while (!code) {
+        if (self.cancelled()) { stopped = YES; break; }
+        ssize_t got = read(in, buffer, size);
+        if (got < 0) { if (errno == EINTR) continue; code = errno; break; }
+        if (got == 0) break;
+        for (ssize_t done = 0; done < got && !code; ) {
+            ssize_t put = write(out, buffer + done, (size_t)(got - done));
+            if (put < 0) { if (errno != EINTR) code = errno; }
+            else done += put;
+        }
+        self.bytes += (unsigned long long)got;
+        self.progress(self.bytes);
+    }
+    free(buffer);
+    // The saved file keeps its date.
+    struct timeval times[2] = {
+        { .tv_sec = st.st_atimespec.tv_sec, .tv_usec = (suseconds_t)(st.st_atimespec.tv_nsec / 1000) },
+        { .tv_sec = st.st_mtimespec.tv_sec, .tv_usec = (suseconds_t)(st.st_mtimespec.tv_nsec / 1000) } };
+    futimes(out, times);
+    if (close(out) != 0 && !code) code = errno;
+    close(in);
+    return code ? [self fail:code path:path] : !stopped;
+}
+
+- (BOOL)copyItem:(NSString *)path to:(NSString *)dest depth:(NSUInteger)depth
+{
+    if (self.cancelled()) return NO;
+    // iOS owns a container's metadata file and refuses to create another.
+    if ([path.lastPathComponent isEqualToString:kWQContainerMetadataName]) return YES;
+    struct stat st;
+    errno = 0;
+    if (!wq_stat(path, &st)) return [self refused:errno path:path];
+    if (S_ISREG(st.st_mode)) return [self copyFile:path to:dest];
+    if (!S_ISDIR(st.st_mode)) { self.leftOut++; return YES; }   // a link or special file
+    if (depth >= kWQZipMaxPathDepth) return [self fail:ENAMETOOLONG path:path];
+    errno = 0;
+    NSArray<NSString *> *names = wq_list(path, NULL);
+    if (!names) return [self refused:errno path:path];
+    if (mkdir(dest.fileSystemRepresentation, 0755) != 0) return [self fail:errno path:path];
+    for (NSString *name in names) {
+        @autoreleasepool {
+            if (![self copyItem:[path stringByAppendingPathComponent:name]
+                             to:[dest stringByAppendingPathComponent:name] depth:depth + 1]) return NO;
+        }
+    }
+    return YES;
+}
+
+@end
+
+// Copies every path into the folder dir, under its own name; a name already
+// taken there (search results come from many folders) gets a number.
+static NSArray<NSURL *> *wq_copy_for_files(WQExportCopy *copy, NSArray<NSString *> *paths, NSString *dir)
+{
+    NSMutableArray<NSURL *> *urls = [NSMutableArray new];
+    NSMutableSet<NSString *> *taken = [NSMutableSet new];
+    for (NSString *path in paths) {
+        NSString *name = path.lastPathComponent, *extension = name.pathExtension;
+        for (NSUInteger n = 2; [taken containsObject:name.lowercaseString]; n++) {
+            name = [NSString stringWithFormat:@"%@ %lu", path.lastPathComponent.stringByDeletingPathExtension, (unsigned long)n];
+            if (extension.length) name = [name stringByAppendingPathExtension:extension];
+        }
+        [taken addObject:name.lowercaseString];
+        NSString *dest = [dir stringByAppendingPathComponent:name];
+        wq_grant(path);
+        if (![copy copyItem:path to:dest depth:0]) return nil;
+        BOOL isDir = NO;
+        if ([NSFileManager.defaultManager fileExistsAtPath:dest isDirectory:&isDir])
+            [urls addObject:[NSURL fileURLWithPath:dest isDirectory:isDir]];
+    }
+    if (!urls.count && !copy.error) { [copy fail:EACCES path:paths.firstObject]; return nil; }
+    return urls;
+}
+
+static void wq_present_files_export(UIViewController *host, NSArray<NSURL *> *urls, NSString *exportDir)
+{
+    static char key;
+    if (!wq_share_host_is_active(host)) { wq_remove_export(exportDir); return; }
+    WQFilesExport *export = [WQFilesExport new];
+    export.exportDir = exportDir;
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForExportingURLs:urls asCopy:YES];
+    picker.delegate = export;
+    objc_setAssociatedObject(picker, &key, export, OBJC_ASSOCIATION_RETAIN_NONATOMIC);   // the delegate is weak
+    [wq_presentation_host(host) presentViewController:picker animated:YES completion:nil];
+}
+
+void wq_save_to_files(UIViewController *host, NSArray<NSString *> *paths)
+{
+    if (!paths.count || !wq_share_host_is_active(host)) return;
+    if (wq_share_in_flight(host)) {
+        wq_alert(host, @"Share in progress", @"Wait for the current share to finish before starting another.");
+        return;
+    }
+    WQSharePreparation *preparation = [WQSharePreparation new];
+    preparation.host = host;
+    UIAlertController *hud = wq_alert_controller(@"Preparing…", @"Please wait…", UIAlertControllerStyleAlert);
+    [hud addAction:wq_alert_action(@"Cancel", UIAlertActionStyleCancel, ^(UIAlertAction *__unused action) {
+        preparation.cancelled = YES;
+        wq_clear_preparation(preparation.host, preparation);
+    })];
+    preparation.hud = hud;
+    objc_setAssociatedObject(host, &kWQSharePreparationKey, preparation, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [wq_presentation_host(host) presentViewController:hud animated:YES completion:nil];
+    // Not the shared I/O queue: listings would wait for a large folder.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *outDir = wq_unique_export_directory();
+        WQExportCopy *copy = [WQExportCopy new];
+        copy.cancelled = ^BOOL { return preparation.isCancelled; };
+        __block CFAbsoluteTime lastUpdate = CFAbsoluteTimeGetCurrent();
+        __weak UIAlertController *weakHud = hud;
+        copy.progress = ^(unsigned long long bytes) {
+            CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+            if (now - lastUpdate < 0.25) return;
+            lastUpdate = now;
+            NSString *text = wq_size_text(bytes);
+            dispatch_async(dispatch_get_main_queue(), ^{ weakHud.message = text; });
+        };
+        NSArray<NSURL *> *urls = outDir ? wq_copy_for_files(copy, paths, outDir) : nil;
+        NSString *why = copy.error ?: @"Could not create a temporary export folder";
+        if (!urls) wq_remove_export(outDir);
+        wq_log(@"save to files: %lu item(s), %@ copied, %lu left out: %@", (unsigned long)paths.count, wq_size_text(copy.bytes),
+               (unsigned long)copy.leftOut, urls ? @"OK" : preparation.isCancelled ? @"cancelled" : why);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UIViewController *strongHost = preparation.host;
+            void (^finish)(void) = ^{
+                BOOL stale = preparation.isCancelled || !wq_share_host_is_active(strongHost);
+                wq_clear_preparation(strongHost, preparation);
+                if (stale) { wq_remove_export(outDir); return; }
+                if (!urls) { wq_alert(strongHost, @"Copying failed.", why); return; }
+                if (!copy.leftOut) { wq_present_files_export(strongHost, urls, outDir); return; }
+                UIAlertController *ask = wq_alert_controller(@"Some items left out",
+                    WQVerbatim(WQLocalizedFormat(@"Left out: %lu. These items couldn't be read, or are links or special files.",
+                                                 (unsigned long)copy.leftOut)), UIAlertControllerStyleAlert);
+                [ask addAction:wq_alert_action(@"Cancel", UIAlertActionStyleCancel, ^(UIAlertAction *__unused a) { wq_remove_export(outDir); })];
+                [ask addAction:wq_alert_action(@"Continue", UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
+                    wq_present_files_export(strongHost, urls, outDir);
+                })];
+                [wq_presentation_host(strongHost) presentViewController:ask animated:YES completion:nil];
+            };
+            UIViewController *presenter = hud.presentingViewController;
+            if (presenter && presenter.presentedViewController == hud) [presenter dismissViewControllerAnimated:YES completion:finish];
+            else finish();
+        });
+    });
+}
+
+void wq_show_in_files_app(void)
+{
+    dispatch_async(wq_io(), ^{
+        NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+        NSFileManager *fm = NSFileManager.defaultManager;
+        for (NSString *name in [fm contentsOfDirectoryAtPath:docs error:nil]) if (![name hasPrefix:@"."]) return;
+        [fm createDirectoryAtPath:wq_backup_root() withIntermediateDirectories:YES attributes:nil error:nil];
+    });
 }

@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Đổi tên bản sao lưu…";
 "Rename which backup?" = "Đổi tên bản sao lưu nào?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Chỉ tên hiển thị trong WQ Files thay đổi. Để trống để hiển thị lại tên gốc.";
+"Save to Files…" = "Lưu vào Tệp…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Đã bỏ qua: %lu. Không thể đọc các mục này, hoặc chúng là liên kết hay tệp đặc biệt.";

@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "ব্যাকআপের নাম পরিবর্তন করুন…";
 "Rename which backup?" = "কোন ব্যাকআপটির নাম পরিবর্তন করবেন?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "শুধু WQ Files-এ দেখানো নামটি বদলায়। আসল নামটি আবার দেখাতে এটি খালি রাখুন।";
+"Save to Files…" = "ফাইল-এ সেভ করুন…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "বাদ দেওয়া হয়েছে: %lu। এই আইটেমগুলি পড়া যায়নি, অথবা এগুলি লিঙ্ক বা বিশেষ ফাইল।";

@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Namakan Semula Sandaran…";
 "Rename which backup?" = "Sandaran yang mana hendak dinamakan semula?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Hanya nama yang dipaparkan dalam WQ Files berubah. Biarkan kosong untuk memaparkan semula nama asal.";
+"Save to Files…" = "Simpan ke Fail…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Ditinggalkan: %lu. Item ini tidak dapat dibaca, atau merupakan pautan atau fail khas.";

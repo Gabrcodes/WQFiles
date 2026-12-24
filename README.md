@@ -339,6 +339,11 @@ between them.
   second time, because it can't be undone. Earlier backups stay.
 - **Select** (top right) several items to move, compress or delete them
   together.
+- **Save to Files…** (long-press menu, or **Select** and the Share button) hands files and folders to
+  the Files app as they are, without a ZIP: choose a folder on the device, in
+  iCloud Drive or on a connected drive. The originals stay. The items are
+  copied into WQ Files first, so a large folder needs that much free space;
+  what can't be read, and links, are left out, and WQ Files says so.
 - After **Show in Folder**, the arrow at the top right opens the folder above;
   Back leads to the results.
 - **Move** and **Copy to Folder…** work across apps: pick the items, open the

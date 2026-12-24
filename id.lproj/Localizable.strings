@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Ubah Nama Cadangan…";
 "Rename which backup?" = "Cadangan mana yang ingin diubah namanya?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Hanya nama yang ditampilkan di WQ Files yang berubah. Kosongkan untuk menampilkan kembali nama aslinya.";
+"Save to Files…" = "Simpan ke File…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Tidak disertakan: %lu. Item ini tidak dapat dibaca, atau merupakan tautan atau file khusus.";

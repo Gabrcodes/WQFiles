@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Preimenuj varnostno kopijo…";
 "Rename which backup?" = "Katero varnostno kopijo želite preimenovati?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Spremeni se samo ime, prikazano v WQ Files. Pustite prazno, da se znova prikaže prvotno ime.";
+"Save to Files…" = "Shrani v Datoteke…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Izpuščeno: %lu. Teh elementov ni bilo mogoče prebrati ali pa so povezave ali posebne datoteke.";

@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "காப்புப்பிரதியை மறுபெயரிடு…";
 "Rename which backup?" = "எந்தக் காப்புப்பிரதியை மறுபெயரிட வேண்டும்?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "WQ Files-இல் காட்டப்படும் பெயர் மட்டுமே மாறும். அசல் பெயரை மீண்டும் காட்ட இதை காலியாக விடவும்.";
+"Save to Files…" = "கோப்புகளில் சேமி…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "விடப்பட்டவை: %lu. இந்த உருப்படிகளைப் படிக்க முடியவில்லை, அல்லது அவை இணைப்புகள் அல்லது சிறப்புக் கோப்புகள்.";

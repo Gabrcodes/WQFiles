@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Pārdēvēt dublējumu…";
 "Rename which backup?" = "Kuru dublējumu vēlaties pārdēvēt?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Mainās tikai WQ Files redzamais nosaukums. Atstājiet to tukšu, lai atkal rādītu sākotnējo nosaukumu.";
+"Save to Files…" = "Saglabāt lietotnē Faili…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Izlaisti: %lu. Šos vienumus nevarēja nolasīt, vai arī tie ir saites vai īpaši faili.";

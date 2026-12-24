@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Palitan ang Pangalan ng Backup…";
 "Rename which backup?" = "Aling backup ang papalitan ng pangalan?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Ang pangalang ipinapakita sa WQ Files lang ang magbabago. Iwanan itong walang laman para ipakita ulit ang orihinal na pangalan.";
+"Save to Files…" = "I-save sa Files…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Hindi isinama: %lu. Hindi mabasa ang mga item na ito, o mga link o espesyal na file ang mga ito.";

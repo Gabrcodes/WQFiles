@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Rename Backup…";
 "Rename which backup?" = "Rename which backup?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Only the name shown in WQ Files changes. Leave it empty to show the original name again.";
+"Save to Files…" = "Save to Files…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Left out: %lu. These items couldn't be read, or are links or special files.";

@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "שינוי שם הגיבוי…";
 "Rename which backup?" = "לאיזה גיבוי לשנות את השם?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "רק השם שמוצג ב-WQ Files משתנה. יש להשאיר אותו ריק כדי להציג שוב את השם המקורי.";
+"Save to Files…" = "שמירה ב״קבצים״…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "הושמטו: %lu. לא ניתן היה לקרוא את הפריטים האלה, או שהם קישורים או קבצים מיוחדים.";

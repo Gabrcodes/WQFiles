@@ -1489,3 +1489,5 @@
 "Rename Backup…" = "Переименовать резервную копию…";
 "Rename which backup?" = "Какую резервную копию переименовать?";
 "Only the name shown in WQ Files changes. Leave it empty to show the original name again." = "Изменится только имя, показываемое в WQ Files. Оставьте поле пустым, чтобы снова показывать исходное имя.";
+"Save to Files…" = "Сохранить в «Файлы»…";
+"Left out: %lu. These items couldn't be read, or are links or special files." = "Пропущено: %lu. Эти объекты не удалось прочитать, либо это ссылки или специальные файлы.";
