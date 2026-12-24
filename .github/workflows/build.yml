@@ -1,0 +1,52 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      # build.sh runs the host regression suite as a preflight gate
+      # (tests/run_all_tests.sh), then packages, validates and signs the
+      # ad-hoc IPA. WQ_SKIP_PREFLIGHT=1 skips the gate with a loud warning.
+      - name: Build (preflight + package)
+        run: bash build.sh
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WQFiles-ipa
+          path: WQFiles.ipa
+          retention-days: 14
+
+      # A rolling "lab" release on every push to main, so the IPA can be
+      # downloaded from the phone's browser and installed with SideStore.
+      - name: Publish rolling lab release
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release delete lab --cleanup-tag --yes 2>/dev/null || true
+          git tag -f lab "$GITHUB_SHA"
+          git push -f origin lab
+          gh release create lab WQFiles.ipa \
+            --target main \
+            --title "Lab build $(git rev-parse --short=7 HEAD)" \
+            --notes "Ad-hoc signed WQ Files with the sandbox-escape lab (Settings -> Troubleshooting -> Run Lab Experiments). Re-sign with SideStore or Sideloadly, keeping an App Group."

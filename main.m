@@ -16,6 +16,7 @@
 #import "WQTextSupport.h"
 #import "WQAccess.h"
 #import "WQHotdog.h"
+#import "WQLab.h"
 #import "WQShortcuts.h"
 #import "WQLaunchServices.h"
 #import "WQUI.h"
@@ -11586,6 +11587,52 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
     [host presentViewController:intro animated:YES completion:nil];
 }
 
+static void wq_configure_lab_row(UITableViewCell *cell)
+{
+    UIListContentConfiguration *v = [UIListContentConfiguration valueCellConfiguration];
+    v.text = WQLocalized(@"Run Lab Experiments");
+    v.image = [UIImage systemImageNamed:@"flask"];
+    v.secondaryText = WQLocalized(@"Probe what the sandbox escapes reach beyond the usual folders");
+    cell.contentConfiguration = v;
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+}
+
+// The lab run blocks on XPC round trips for up to a few minutes. Same
+// settle-once pattern as wq_test_hotdog_carrier, with a longer deadline: the
+// waiting alert closes on the result (or the deadline), then the report is
+// shown. The report itself is also in the Log and a saved file.
+static void wq_run_lab_experiments(UIViewController *host)
+{
+    UIAlertController *waiting = wq_alert_controller(@"Running lab",
+        @"Probing the sandbox escapes. This can take a few minutes; the report is saved to the Log and a file in the app's data folder.",
+        UIAlertControllerStyleAlert);
+    [host presentViewController:waiting animated:YES completion:nil];
+    __block BOOL settled = NO;
+    void (^settle)(NSString *) = ^(NSString *summary) {
+        if (settled) return;
+        settled = YES;
+        UIViewController *presenter = waiting.presentingViewController;
+        void (^show)(void) = ^{
+            UIViewController *top = wq_top_view_controller() ?: presenter;
+            if (!top) return;
+            UIAlertController *alert = wq_alert_controller(@"Lab finished", WQVerbatim(summary), UIAlertControllerStyleAlert);
+            [alert addAction:wq_alert_action(@"OK", UIAlertActionStyleCancel, nil)];
+            [top presentViewController:alert animated:YES completion:nil];
+        };
+        if (presenter) [presenter dismissViewControllerAnimated:YES completion:show];
+        else show();
+    };
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *error = nil;
+        NSString *summary = wq_lab_run(&error);
+        dispatch_async(dispatch_get_main_queue(), ^{ settle(summary ?: error ?: @"the lab produced no report"); });
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(240 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        settle(WQLocalized(@"The lab didn't finish in time. The part that ran is in the Log."));
+    });
+}
+
 #pragma mark - WQ Prism settings
 
 @implementation WQPrismSettingsViewController {
@@ -11643,10 +11690,11 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
-    // section 2: Access Route, hotd0g Local Setup, Reset Access Cache (last, and
-    // only where worse_query can run: it repairs worse_query's App Group cache)
+    // section 2: Access Route, hotd0g Local Setup, Reset Access Cache (and only
+    // where worse_query can run: it repairs worse_query's App Group cache),
+    // Run Lab Experiments (last)
     // section 0, row 11: Restore Windows, row 12: Load Apps Automatically
-    return section == 0 ? 13 : section == 1 ? 7 : (wq_worse_query_supported_os() ? 3 : 2);
+    return section == 0 ? 13 : section == 1 ? 7 : (wq_worse_query_supported_os() ? 4 : 3);
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
@@ -11780,6 +11828,10 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
         wq_configure_hotdog_carrier_row(cell);
         return cell;
     }
+    if (indexPath.section == 2 && indexPath.row == (wq_worse_query_supported_os() ? 3 : 2)) {
+        wq_configure_lab_row(cell);
+        return cell;
+    }
     if (indexPath.section == 2) {
         c.text = WQLocalizedNullable(@"Reset Access Cache");
         c.image = [UIImage systemImageNamed:@"arrow.counterclockwise.circle"];
@@ -11821,6 +11873,8 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
         } else if (indexPath.row == 1) {
             wq_setup_hotdog_carrier(self, [tableView cellForRowAtIndexPath:indexPath],
                                     ^{ [weakSelf.tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationNone]; });
+        } else if (indexPath.row == (wq_worse_query_supported_os() ? 3 : 2)) {
+            wq_run_lab_experiments(self);
         } else {
             wq_confirm_reset_access_cache(self, nil);
         }
@@ -13324,7 +13378,7 @@ UITabBarController *wq_windows_testing_tabs(BOOL atLaunch)
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
     // System Groups is the extra last row, on iOS 27 only.
-    if (section == 3) return wq_worse_query_supported_os() ? 3 : 2;   // Access Route, hotd0g Local Setup, Reset Access Cache (worse_query only)
+    if (section == 3) return wq_worse_query_supported_os() ? 4 : 3;   // Access Route, hotd0g Local Setup, Reset Access Cache (worse_query only), Run Lab Experiments
     if (section == 2) return 13;   // row 12: Load Apps Automatically, row 7: Sharing Password, row 8: Show Folder Sizes, row 9: App Store Icons, rows 10 and 11: Shortcuts read and change
     return section == 0 ? (NSInteger)_locations.count + (wq_system_areas_offered() ? 1 : 0) : 11;   // row 10: Release Notes
 }
@@ -13365,6 +13419,10 @@ UITabBarController *wq_windows_testing_tabs(BOOL atLaunch)
     }
     if (indexPath.section == 3 && indexPath.row == 1) {
         wq_configure_hotdog_carrier_row(cell);
+        return cell;
+    }
+    if (indexPath.section == 3 && indexPath.row == (wq_worse_query_supported_os() ? 3 : 2)) {
+        wq_configure_lab_row(cell);
         return cell;
     }
     if (indexPath.section == 3) {
@@ -13501,6 +13559,8 @@ UITabBarController *wq_windows_testing_tabs(BOOL atLaunch)
         } else if (indexPath.row == 1) {
             wq_setup_hotdog_carrier(self, [tableView cellForRowAtIndexPath:indexPath],
                                     ^{ [weakSelf.tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationNone]; });
+        } else if (indexPath.row == (wq_worse_query_supported_os() ? 3 : 2)) {
+            wq_run_lab_experiments(self);
         } else {
             wq_confirm_reset_access_cache(self, nil);
         }

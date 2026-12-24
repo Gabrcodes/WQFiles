@@ -1915,6 +1915,46 @@ NSArray<NSString *> *wq_hotdog_list_dir(NSString *path)
     return wq_hd_child_paths(canonical, names);
 }
 
+#pragma mark - lab access (WQLab)
+
+int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item, NSString **outPath)
+{
+    return wq_hd_resolve_item(provider, domain, item, outPath);
+}
+
+unsigned long long wq_hotdog_lab_inode(NSString *path)
+{
+    return wq_hd_inode(wq_hd_norm(path));
+}
+
+BOOL wq_hotdog_lab_openable(NSString *path)
+{
+    return wq_hd_openable(path);
+}
+
+void wq_hotdog_lab_release(int64_t handle)
+{
+    wq_hd_release(handle);
+}
+
+BOOL wq_hotdog_lab_carrier(NSString **outBlob)
+{
+    return wq_hd_carrier(NULL, outBlob);
+}
+
+BOOL wq_hotdog_lab_connect(NSString **outError)
+{
+    NSString *error = nil;
+    BOOL ok = wq_hd_connect(&error);
+    if (outError) *outError = ok ? nil : error;
+    return ok;
+}
+
+int64_t wq_hotdog_lab_plain(NSString *path, NSString **outError)
+{
+    return wq_hd_try_plain(wq_hd_norm(path), outError);
+}
+
 #else   // macOS / simulator: the regression fixtures only exercise the blob code.
 
 static id wq_hd_take_connection(void) { return nil; }
@@ -1940,5 +1980,23 @@ WQHotdogServiceState wq_hotdog_probe_service(NSTimeInterval *seconds, NSString *
 int64_t wq_hotdog_token(NSString *path) { (void)path; return -2; }
 
 NSArray<NSString *> *wq_hotdog_list_dir(NSString *path) { (void)path; return nil; }
+
+int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item, NSString **outPath)
+{
+    (void)provider; (void)domain; (void)item;
+    if (outPath) *outPath = nil;
+    return -2;
+}
+unsigned long long wq_hotdog_lab_inode(NSString *path) { (void)path; return 0; }
+BOOL wq_hotdog_lab_openable(NSString *path) { (void)path; return NO; }
+void wq_hotdog_lab_release(int64_t handle) { (void)handle; }
+BOOL wq_hotdog_lab_carrier(NSString **outBlob) { if (outBlob) *outBlob = nil; return NO; }
+BOOL wq_hotdog_lab_connect(NSString **outError) { if (outError) *outError = @"not on a device"; return NO; }
+int64_t wq_hotdog_lab_plain(NSString *path, NSString **outError)
+{
+    (void)path;
+    if (outError) *outError = @"not on a device";
+    return -2;
+}
 
 #endif

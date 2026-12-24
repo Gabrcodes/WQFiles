@@ -141,6 +141,41 @@ typedef NS_ENUM(NSInteger, WQHotdogServiceState) {
 // long the answer took, *detail the error text when it is not Answering.
 WQHotdogServiceState wq_hotdog_probe_service(NSTimeInterval *_Nullable seconds, NSString *_Nullable *_Nullable detail);
 
+#pragma mark - Lab access (for WQLab)
+
+// The same forged-FileProvider resolve wq_hotdog_token uses internally, with
+// no path support check, no failure cache and no plain-bookmark fallback:
+// "fp:/<blob>/<provider>/<domain>/<item>" is built, sent to siriactionsd and
+// the token consumed. Returns the handle (>= 0) or a negative code like
+// wq_hotdog_token (-2 no connection, -4 no carrier/daemon refused, -5 token
+// could not be consumed). *outPath gets the resolved path when non-NULL.
+int64_t wq_hotdog_lab_resolve_item(NSString *provider, NSString *domain, NSString *item, NSString **_Nullable outPath);
+
+// The inode of a path through the same walk wq_hotdog_token uses (lstat
+// first, then granting each directory from the data-volume boot root).
+// 0 when it can't be found. Blocks on XPC: never on the main thread.
+unsigned long long wq_hotdog_lab_inode(NSString *path);
+
+// Whether a path can currently be opened or listed (with or without a grant).
+BOOL wq_hotdog_lab_openable(NSString *path);
+
+// Release a handle from wq_hotdog_lab_resolve_item, like wq_grant's release.
+void wq_hotdog_lab_release(int64_t handle);
+
+// Whether a FileProvider carrier is available. *outBlob gets the opaque
+// provider blob prefix used in forged identifiers (may be NULL).
+BOOL wq_hotdog_lab_carrier(NSString **_Nullable outBlob);
+
+// Connect to the Shortcuts XPC service (like wq_hotdog_available, but the
+// failure reason goes to *outError instead of the status string).
+BOOL wq_hotdog_lab_connect(NSString **_Nullable outError);
+
+// The plain-bookmark route for an arbitrary path: bookmark it locally, let
+// the daemon resolve it and consume the token. Returns the handle (>= 0) or
+// a negative code (-4 bookmark/resolve failed, -5 token didn't open the
+// path), with the reason in *outError when non-NULL.
+int64_t wq_hotdog_lab_plain(NSString *path, NSString **_Nullable outError);
+
 NS_ASSUME_NONNULL_END
 
 #endif /* WQHotdog_h */
