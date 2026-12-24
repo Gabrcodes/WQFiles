@@ -27,6 +27,9 @@ jobs:
       # build.sh runs the host regression suite as a preflight gate
       # (tests/run_all_tests.sh), then packages, validates and signs the
       # ad-hoc IPA. WQ_SKIP_PREFLIGHT=1 skips the gate with a loud warning.
+      - name: Put ~/bin on PATH (self-hosted gh)
+        run: echo "$HOME/bin" >> "$GITHUB_PATH"
+
       - name: Build (preflight + package)
         run: bash build.sh
 
