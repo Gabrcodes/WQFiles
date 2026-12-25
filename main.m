@@ -9577,6 +9577,12 @@ static NSArray<NSArray<NSString *> *> *wq_go_to_path_locations(void)
     // comes iOS 26.
     if (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion > 18)
         [locations addObject:@[@"", @"/private/var/mobile/Library", @"building.columns"]];
+    // The plain-bookmark route grants /System/Library (lab on iOS 27:
+    // PrivateFrameworks, CoreServices, Fonts, LaunchDaemons all open; the
+    // /System root itself and /usr stay refused). Gated like Library — there
+    // is no data for older releases.
+    if (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion > 18)
+        [locations addObject:@[@"System Library", @"/System/Library", @"gearshape.2"]];
     return locations;
 }
 
