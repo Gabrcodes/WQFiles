@@ -787,32 +787,73 @@ static void wq_lab_dump_profile(NSMutableArray<NSString *> *lines, NSString *pat
 static void wq_lab_daemon_files(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadline)
 {
     wq_lab_emit(lines, @"== the daemon's own files ==");
-    // Where the daemon lives: the launchd plist names its binary.
+    // Where the daemon lives: the launchd plist names its binary. Dump the
+    // whole plist — it is small and may carry more (MachServices, sockets).
+    NSString *daemonPath = nil;
     for (NSString *plist in @[@"/System/Library/LaunchDaemons/com.apple.siriactionsd.plist",
                               @"/System/Library/LaunchAgents/com.apple.siriactionsd.plist"]) {
         NSData *data = [NSData dataWithContentsOfFile:plist];
         if (!data.length) continue;
         wq_lab_emit(lines, @"INFO launchd plist %@ (%lu bytes)", plist, (unsigned long)data.length);
+        NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        NSUInteger printed = 0;
+        for (NSString *line in [text componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
+            if (line.length && printed++ < 60)
+                wq_lab_emit(lines, @"INFO plist: %@", line.length > 180 ? [line substringToIndex:180] : line);
+        }
         id object = [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil];
         if ([object isKindOfClass:NSDictionary.class]) {
             id program = [(NSDictionary *)object objectForKey:@"ProgramArguments"];
-            if (program) wq_lab_emit(lines, @"INFO ProgramArguments: %@", program);
+            if ([program isKindOfClass:NSArray.class] && [(NSArray *)program count])
+                daemonPath = [(NSArray *)program firstObject];
         }
         break;
     }
-    // The sandbox profile: the daemon's hard ceiling.
-    for (NSString *profile in @[@"/System/Library/Sandbox/Profiles/com.apple.siriactionsd.sb",
-                                @"/System/Library/Sandbox/Profiles/com.apple.siriactionsd.sbbinary"]) {
-        if ([NSFileManager.defaultManager fileExistsAtPath:profile]) {
-            wq_lab_dump_profile(lines, profile);
-            break;
+    // The sandbox profile: the daemon's hard ceiling. iOS may name or store
+    // it differently than macOS, so list the directory and dump whatever
+    // matches instead of guessing file names.
+    DIR *dir = opendir("/System/Library/Sandbox/Profiles");
+    if (dir) {
+        NSMutableArray<NSString *> *names = [NSMutableArray array];
+        struct dirent *e;
+        while ((e = readdir(dir))) {
+            if (e->d_namlen == 1 && e->d_name[0] == '.') continue;
+            NSString *name = [NSFileManager.defaultManager
+                stringWithFileSystemRepresentation:e->d_name length:e->d_namlen];
+            if (name) [names addObject:name];
+            if (names.count >= 400) break;
         }
+        closedir(dir);
+        [names sortUsingSelector:@selector(compare:)];
+        wq_lab_emit(lines, @"INFO Sandbox/Profiles: %lu files", (unsigned long)names.count);
+        NSMutableArray<NSString *> *siri = [NSMutableArray array];
+        for (NSString *name in names)
+            if ([[name lowercaseString] containsString:@"siri"]) [siri addObject:name];
+        if (siri.count) {
+            for (NSString *name in siri) wq_lab_emit(lines, @"INFO profile candidate: %@", name);
+        } else {
+            NSUInteger sample = MIN(names.count, 30);
+            for (NSUInteger i = 0; i < sample; i++)
+                wq_lab_emit(lines, @"INFO profile sample: %@", names[i]);
+        }
+        for (NSString *name in siri) {
+            if ([name containsString:@"siriactionsd"])
+                wq_lab_dump_profile(lines, [@"/System/Library/Sandbox/Profiles/" stringByAppendingString:name]);
+        }
+    } else {
+        wq_lab_emit(lines, @"MISS Sandbox/Profiles (unreadable, errno %d)", errno);
     }
-    // The binary: what the 1011 gate checks.
-    for (NSString *path in @[@"/usr/sbin/siriactionsd",
-                             @"/usr/libexec/siriactionsd",
-                             @"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/Versions/A/Support/siriactionsd",
-                             @"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/siriactionsd"]) {
+    // The binary: what the 1011 gate checks. The plist's own path first —
+    // guessing the layout missed it once (iOS uses framework/Support, not
+    // the macOS framework/Versions/A/Support).
+    NSMutableArray<NSString *> *candidates = [NSMutableArray array];
+    if (daemonPath.length) [candidates addObject:daemonPath];
+    [candidates addObjectsFromArray:@[@"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/Support/siriactionsd",
+                                      @"/usr/sbin/siriactionsd",
+                                      @"/usr/libexec/siriactionsd",
+                                      @"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/Versions/A/Support/siriactionsd",
+                                      @"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/siriactionsd"]];
+    for (NSString *path in candidates) {
         if (CFAbsoluteTimeGetCurrent() > deadline) {
             wq_lab_emit(lines, @"INFO binary probes stopped (time budget)");
             break;
