@@ -23,6 +23,9 @@
  //      79-method VCVoiceShortcutManagerXPCInterface (resolveFilePath:,
  //      createBookmark…, requestSandboxExtension…, the Podcasts database
  //      URL), which may grant what the FileProvider namespace cannot;
+ //    - the daemon's own files: its launchd plist, its sandbox profile (the
+ //      hard ceiling of what it can grant) and its binary's gate strings;
+ //      plus argument formats for requestSandboxExtensionForAccessResources:;
  //    - the container manager library, with and without a class filter;
 //    - plain-bookmark probes: paths outside /private/var/mobile;
 //    - mach-service probes: sandbox_check plus a connection attempt for a

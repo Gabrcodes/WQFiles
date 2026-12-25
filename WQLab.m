@@ -710,6 +710,156 @@ static void wq_lab_xpc_methods(NSMutableArray<NSString *> *lines, CFAbsoluteTime
                      @[@"/System/Library/Frameworks"], budget);
 }
 
+// Collect the printable-ASCII runs of a binary that contain any keyword
+// (case-insensitive), deduplicated and capped: a multi-MB daemon must not
+// keep every run in memory.
+static NSArray<NSString *> *wq_lab_strings_containing(NSData *data, NSArray<NSString *> *keywords,
+                                                      NSUInteger minLength, NSUInteger cap)
+{
+    const unsigned char *bytes = data.bytes;
+    NSUInteger length = data.length;
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    NSMutableArray<NSString *> *matches = [NSMutableArray array];
+    NSMutableString *current = [NSMutableString stringWithCapacity:128];
+    for (NSUInteger i = 0; i <= length && matches.count < cap; i++) {
+        unsigned char c = i < length ? bytes[i] : 0;
+        if (c >= 0x20 && c < 0x7f) {
+            [current appendFormat:@"%c", (char)c];
+        } else {
+            if (current.length >= minLength) {
+                NSString *lower = current.lowercaseString;
+                for (NSString *keyword in keywords) {
+                    if ([lower containsString:keyword]) {
+                        if (![seen containsObject:current]) {
+                            [seen addObject:current];
+                            [matches addObject:current];
+                        }
+                        break;
+                    }
+                }
+            }
+            [current setString:@""];
+        }
+    }
+    return matches;
+}
+
+// Dump the policy lines of a sandbox profile: the daemon's hard ceiling —
+// what it can read and vends grants for, gate or no gate.
+static void wq_lab_dump_profile(NSMutableArray<NSString *> *lines, NSString *path)
+{
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    if (!data.length) {
+        wq_lab_emit(lines, @"MISS profile %@ (empty or unreadable)", path);
+        return;
+    }
+    wq_lab_emit(lines, @"HIT profile %@ (%lu bytes)", path, (unsigned long)data.length);
+    NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (!text) {
+        // A compiled profile: fall back to its strings.
+        for (NSString *run in wq_lab_strings_containing(data,
+                @[@"allow", @"deny", @"subpath", @"extension", @"literal", @"path"], 4, 120))
+            wq_lab_emit(lines, @"INFO profile string: %@", run);
+        return;
+    }
+    NSUInteger printed = 0;
+    for (NSString *line in [text componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
+        NSString *trimmed = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        if (!trimmed.length) continue;
+        if ([trimmed containsString:@"allow"] || [trimmed containsString:@"deny"]
+            || [trimmed containsString:@"subpath"] || [trimmed containsString:@"extension"]
+            || [trimmed containsString:@"literal"] || [trimmed containsString:@"path"]
+            || [trimmed hasPrefix:@"("] || [trimmed hasPrefix:@")"]) {
+            if (printed++ < 140)
+                wq_lab_emit(lines, @"INFO profile: %@", trimmed.length > 200 ? [trimmed substringToIndex:200] : trimmed);
+        }
+    }
+    wq_lab_emit(lines, @"INFO profile policy lines: %lu", (unsigned long)printed);
+}
+
+// The daemon's own files and the one ungated-looking method. The app reads
+// the system volume directly — the VoiceShortcuts framework dlopens
+// successfully, which proves it — so this needs no grant. The sandbox profile
+// is the hard ceiling (what siriactionsd can reach at all); the binary's
+// strings name what the 1011 gate checks; and
+// requestSandboxExtensionForAccessResources: interrupted instead of answering
+// 1011, so its argument format gets brute-forced.
+static void wq_lab_daemon_files(NSMutableArray<NSString *> *lines, CFAbsoluteTime deadline)
+{
+    wq_lab_emit(lines, @"== the daemon's own files ==");
+    // Where the daemon lives: the launchd plist names its binary.
+    for (NSString *plist in @[@"/System/Library/LaunchDaemons/com.apple.siriactionsd.plist",
+                              @"/System/Library/LaunchAgents/com.apple.siriactionsd.plist"]) {
+        NSData *data = [NSData dataWithContentsOfFile:plist];
+        if (!data.length) continue;
+        wq_lab_emit(lines, @"INFO launchd plist %@ (%lu bytes)", plist, (unsigned long)data.length);
+        id object = [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil];
+        if ([object isKindOfClass:NSDictionary.class]) {
+            id program = [(NSDictionary *)object objectForKey:@"ProgramArguments"];
+            if (program) wq_lab_emit(lines, @"INFO ProgramArguments: %@", program);
+        }
+        break;
+    }
+    // The sandbox profile: the daemon's hard ceiling.
+    for (NSString *profile in @[@"/System/Library/Sandbox/Profiles/com.apple.siriactionsd.sb",
+                                @"/System/Library/Sandbox/Profiles/com.apple.siriactionsd.sbbinary"]) {
+        if ([NSFileManager.defaultManager fileExistsAtPath:profile]) {
+            wq_lab_dump_profile(lines, profile);
+            break;
+        }
+    }
+    // The binary: what the 1011 gate checks.
+    for (NSString *path in @[@"/usr/sbin/siriactionsd",
+                             @"/usr/libexec/siriactionsd",
+                             @"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/Versions/A/Support/siriactionsd",
+                             @"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/siriactionsd"]) {
+        if (CFAbsoluteTimeGetCurrent() > deadline) {
+            wq_lab_emit(lines, @"INFO binary probes stopped (time budget)");
+            break;
+        }
+        struct stat st;
+        if (lstat(path.fileSystemRepresentation, &st) != 0) continue;
+        NSData *data = [NSData dataWithContentsOfFile:path];
+        if (!data.length) {
+            wq_lab_emit(lines, @"MISS binary %@ (exists, %lld bytes, unreadable)", path, st.st_size);
+            continue;
+        }
+        wq_lab_emit(lines, @"HIT binary %@ (%lu bytes)", path, (unsigned long)data.length);
+        NSArray<NSString *> *matches = wq_lab_strings_containing(data,
+            @[@"bookmark", @"entitle", @"audit", @"denied", @"amfi", @"codesign",
+              @"app-scope", @"allowfile", @"issue-extension", @"accessresource",
+              @"access-resource", @"workflowid", @"resolvefilepath", @"sandboxextension",
+              @"file-bookmarks"],
+            6, 100);
+        wq_lab_emit(lines, @"INFO gate strings: %lu matches", (unsigned long)matches.count);
+        for (NSString *match in matches)
+            wq_lab_emit(lines, @"INFO gate: %@", match.length > 180 ? [match substringToIndex:180] : match);
+        break;
+    }
+    // The argument-format brute force.
+    NSData *plists = [NSPropertyListSerialization dataWithPropertyList:@[@"/private/var/log"]
+                                                                format:NSPropertyListBinaryFormat_v1_0
+                                                               options:0 error:nil];
+    NSMutableArray *formats = [NSMutableArray arrayWithArray:@[
+        @[@[@"/private/var/log"]],
+        @[@[@"file:///private/var/log"]],
+        @[@[[NSURL fileURLWithPath:@"/private/var/log"]]],
+        @[@[]],
+        @[@{@"path": @"/private/var/log", @"type": @"file"}],
+        @[[NSURL fileURLWithPath:@"/private/var/log"]],
+    ]];
+    if (plists.length) [formats addObject:@[plists]];
+    NSUInteger index = 0;
+    for (NSArray *args in formats) {
+        if (CFAbsoluteTimeGetCurrent() > deadline) {
+            wq_lab_emit(lines, @"INFO sandboxExtension formats stopped (time budget)");
+            break;
+        }
+        wq_lab_xpc_probe(lines, [NSString stringWithFormat:@"sandboxExtension format %lu", (unsigned long)index++],
+                         @"requestSandboxExtensionForAccessResources:completion:", args, deadline);
+    }
+}
+
 #pragma mark - run
 
 NSString *wq_lab_run(NSString **outError)
@@ -735,6 +885,7 @@ NSString *wq_lab_run(NSString **outError)
         wq_lab_item_forms(lines, deadline);
     }
     wq_lab_xpc_methods(lines, deadline);
+    wq_lab_daemon_files(lines, deadline);
     wq_lab_plain(lines, deadline);
     wq_lab_container_manager(lines);
     wq_lab_mach(lines, deadline);
