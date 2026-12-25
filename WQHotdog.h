@@ -185,6 +185,21 @@ BOOL wq_hotdog_lab_connect(NSString *_Nullable *_Nullable outError);
 // path), with the reason in *outError when non-NULL.
 int64_t wq_hotdog_lab_plain(NSString *path, NSString *_Nullable *_Nullable outError);
 
+// One call to an arbitrary selector of the daemon's real
+// VCVoiceShortcutManagerXPCInterface (the protocol the app loads from the
+// VoiceShortcuts framework carries all 79 methods, not just the two the app
+// uses). The reply-block arity is tried at 2, then 3, then 1 argument — the
+// wire signatures are not in any header — and the first arity that gets a
+// clean reply wins. *outArity receives the arity that answered, *outError a
+// reason when the call could not be made or nothing answered. The returned
+// line describes every reply slot by class and content (a sandboxing wrapper
+// yields its URL and token size, an NSData of bookmark size is resolved and
+// the resolved path reported), or the daemon's error.
+NSString *_Nullable wq_hotdog_lab_xpc_call(NSString *selectorName,
+                                           NSArray *_Nullable args,
+                                           NSInteger *_Nullable outArity,
+                                           NSString *_Nullable *_Nullable outError);
+
 NS_ASSUME_NONNULL_END
 
 #endif /* WQHotdog_h */

@@ -18,8 +18,12 @@
 //      open, the path the app itself takes for those roots;
 //    - above the mobile tree: lstat plus fid for /private/var, /usr,
 //      /System and /, the paths the traversal stops short of;
-//    - LocalStorage item forms: bare paths and fid-relative traversals;
-//    - the container manager library, with and without a class filter;
+ //    - LocalStorage item forms: bare paths and fid-relative traversals;
+ //    - the daemon's other XPC methods: the path-bearing selectors of the
+ //      79-method VCVoiceShortcutManagerXPCInterface (resolveFilePath:,
+ //      createBookmark…, requestSandboxExtension…, the Podcasts database
+ //      URL), which may grant what the FileProvider namespace cannot;
+ //    - the container manager library, with and without a class filter;
 //    - plain-bookmark probes: paths outside /private/var/mobile;
 //    - mach-service probes: sandbox_check plus a connection attempt for a
 //      list of candidate daemons.

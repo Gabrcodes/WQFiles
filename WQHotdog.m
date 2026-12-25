@@ -1982,6 +1982,171 @@ int64_t wq_hotdog_lab_plain(NSString *path, NSString **outError)
     return wq_hd_try_plain(wq_hd_norm(path), outError);
 }
 
+// One probe of the daemon's full XPC interface. The selectors dmaynor's
+// research listed are not declared in any header the app can see, so they go
+// through objc_msgSend; the reply-block arity is not in the protocol
+// metadata either, so each arity is tried until one gets a clean reply.
+static NSString *wq_hd_lab_describe_slot(id slot)
+{
+    if (!slot || slot == [NSNull null]) return @"nil";
+    if ([slot isKindOfClass:NSString.class]) {
+        NSString *text = [slot description];
+        return text.length > 160 ? [text substringToIndex:160] : text;
+    }
+    if ([slot isKindOfClass:NSNumber.class]) return [slot description];
+    if ([slot isKindOfClass:NSError.class]) {
+        NSError *error = slot;
+        NSString *why = error.localizedDescription ?: @"";
+        if (why.length > 160) why = [why substringToIndex:160];
+        return [NSString stringWithFormat:@"NSError %@ %ld: %@",
+                error.domain ?: @"?", (long)error.code, why];
+    }
+    if ([slot isKindOfClass:NSData.class]) {
+        NSData *data = slot;
+        return [NSString stringWithFormat:@"NSData %lu bytes", (unsigned long)data.length];
+    }
+    if ([slot isKindOfClass:NSURL.class]) return [slot description];
+    if ([slot isKindOfClass:NSArray.class] || [slot isKindOfClass:NSDictionary.class]
+        || [slot isKindOfClass:NSSet.class]) {
+        NSString *text = [slot description];
+        return text.length > 240 ? [text substringToIndex:240] : text;
+    }
+    // FPSandboxingURLWrapper and friends: read by KVC, the way the resolve
+    // reply is read everywhere else in this file.
+    @try {
+        id url = [slot valueForKey:@"url"];
+        id scope = [slot valueForKey:@"scope"];
+        if ([url isKindOfClass:NSURL.class] || [scope isKindOfClass:NSData.class]) {
+            return [NSString stringWithFormat:@"%@ url=%@ scope=%lu bytes",
+                    [slot class], url ?: @"?",
+                    (unsigned long)([scope isKindOfClass:NSData.class] ? [(NSData *)scope length] : 0)];
+        }
+    } @catch (NSException *__unused ex) {}
+    NSString *text = [slot description] ?: @"";
+    if (text.length > 160) text = [text substringToIndex:160];
+    return [NSString stringWithFormat:@"%@ %@", [slot class], text];
+}
+
+NSString *wq_hotdog_lab_xpc_call(NSString *selectorName, NSArray *args,
+                                 NSInteger *outArity, NSString **outError)
+{
+    if (outArity) *outArity = 0;
+    if (outError) *outError = nil;
+    SEL selector = selectorName.length ? NSSelectorFromString(selectorName) : NULL;
+    if (!selector) {
+        if (outError) *outError = @"empty selector";
+        return nil;
+    }
+    if (!wq_hd_connect(outError)) return nil;
+    NSRecursiveLock *lock = wq_hd_lock();
+    [lock lock];
+    id connection = gConnection;
+    [lock unlock];
+    if (!connection) {
+        if (outError) *outError = @"no VoiceShortcuts proxy";
+        return nil;
+    }
+    __block NSError *proxyError = nil;
+    __block dispatch_semaphore_t currentSem = nil;
+    id proxy = [connection remoteObjectProxyWithErrorHandler:^(NSError *error) {
+        if (!proxyError) proxyError = error;
+        dispatch_semaphore_t sem = currentSem;
+        if (sem) dispatch_semaphore_signal(sem);
+    }];
+    if (![proxy respondsToSelector:selector]) {
+        if (outError) *outError = @"the proxy does not respond to this selector";
+        return nil;
+    }
+    // "a:b:c:" splits into four parts; the last segment takes the block, so
+    // the real-argument count is parts minus two.
+    NSUInteger parts = [selectorName componentsSeparatedByString:@":"].count;
+    NSUInteger argCount = parts >= 2 ? parts - 2 : 0;
+    if (argCount > 3) argCount = 3;
+    NSUInteger argc = args.count ?: 0;
+    if (argc > argCount) argc = argCount;
+
+    typedef void (*msgSend0)(id, SEL, id);
+    typedef void (*msgSend1)(id, SEL, id, id);
+    typedef void (*msgSend2)(id, SEL, id, id, id);
+    typedef void (*msgSend3)(id, SEL, id, id, id, id);
+    msgSend0 send0 = (msgSend0)dlsym(RTLD_DEFAULT, "objc_msgSend");
+    msgSend1 send1 = (msgSend1)dlsym(RTLD_DEFAULT, "objc_msgSend");
+    msgSend2 send2 = (msgSend2)dlsym(RTLD_DEFAULT, "objc_msgSend");
+    msgSend3 send3 = (msgSend3)dlsym(RTLD_DEFAULT, "objc_msgSend");
+
+    // 2 first: the Siri services reply (result, error) most often.
+    const int arities[] = {2, 3, 1};
+    for (unsigned attempt = 0; attempt < 3; attempt++) {
+        int arity = arities[attempt];
+        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        __block id s0 = nil, s1 = nil, s2 = nil;
+        id block1 = ^(id r0) {
+            s0 = r0; s1 = nil; s2 = nil;
+            dispatch_semaphore_signal(sem);
+        };
+        id block2 = ^(id r0, id r1) {
+            s0 = r0; s1 = r1; s2 = nil;
+            dispatch_semaphore_signal(sem);
+        };
+        id block3 = ^(id r0, id r1, id r2) {
+            s0 = r0; s1 = r1; s2 = r2;
+            dispatch_semaphore_signal(sem);
+        };
+        id block = arity == 1 ? block1 : (arity == 2 ? block2 : block3);
+        currentSem = sem;
+        @try {
+            if (argCount == 0) send0(proxy, selector, block);
+            else if (argCount == 1) send1(proxy, selector, argc > 0 ? args[0] : @"", block);
+            else if (argCount == 2) send2(proxy, selector, argc > 0 ? args[0] : @"",
+                                          argc > 1 ? args[1] : @"", block);
+            else send3(proxy, selector, argc > 0 ? args[0] : @"", argc > 1 ? args[1] : @"",
+                       argc > 2 ? args[2] : @"", block);
+        } @catch (NSException *ex) {
+            currentSem = nil;
+            if (outError) *outError = [NSString stringWithFormat:@"%@ raised: %@",
+                                       selectorName, ex.reason ?: ex.name];
+            return nil;
+        }
+        BOOL timedOut = dispatch_semaphore_wait(sem,
+            dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC))) != 0;
+        currentSem = nil;
+        NSError *error = proxyError;
+        if (timedOut && !error) {
+            // No reply at this arity: either the block signature is wrong or
+            // the method does not answer. Try the next arity.
+            continue;
+        }
+        if (error && (error.code == 4101
+                      || [error.localizedDescription.lowercaseString containsString:@"interrupt"])) {
+            // The signature-mismatch symptom the resolveBookmarkData probe
+            // documents: keep looking for the arity that matches.
+            continue;
+        }
+        if (outArity) *outArity = arity;
+        id slots[3] = {s0, s1, s2};
+        NSUInteger filled = 0;
+        for (NSUInteger i = 0; i < 3; i++) if (slots[i]) filled = i + 1;
+        NSMutableString *detail = [NSMutableString stringWithFormat:@"arity %d:", arity];
+        for (NSUInteger i = 0; i < filled; i++)
+            [detail appendFormat:@" %@ |", wq_hd_lab_describe_slot(slots[i])];
+        if (error) [detail appendFormat:@" proxy error: %@", error];
+        // A bookmark-sized reply: resolve it like any other, so a method that
+        // vends bookmarks is shown to vend working grants, not just data.
+        for (NSUInteger i = 0; i < filled; i++) {
+            id slot = slots[i];
+            if (![slot isKindOfClass:NSData.class] || [(NSData *)slot length] < 100) continue;
+            NSString *path = nil, *resolveError = nil;
+            BOOL ok = wq_hd_resolve_bookmark(slot, &path, nil, 2.0, &resolveError);
+            [detail appendFormat:@" bookmark-> %@ %@", ok ? @"resolves to" : @"resolve failed:",
+                     ok ? (path ?: @"?") : (resolveError ?: @"?")];
+            break;
+        }
+        return detail;
+    }
+    if (outError) *outError = @"no reply at any block arity (2, 3, 1)";
+    return nil;
+}
+
 #else   // macOS / simulator: the regression fixtures only exercise the blob code.
 
 static id wq_hd_take_connection(void) { return nil; }
@@ -2027,6 +2192,15 @@ int64_t wq_hotdog_lab_plain(NSString *path, NSString **outError)
     (void)path;
     if (outError) *outError = @"not on a device";
     return -2;
+}
+
+NSString *wq_hotdog_lab_xpc_call(NSString *selectorName, NSArray *args,
+                                 NSInteger *outArity, NSString **outError)
+{
+    (void)selectorName; (void)args;
+    if (outArity) *outArity = 0;
+    if (outError) *outError = @"not on a device";
+    return nil;
 }
 
 #endif
