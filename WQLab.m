@@ -13,6 +13,7 @@
 #import <dlfcn.h>
 #import <dirent.h>
 #import <errno.h>
+#import <string.h>
 #import <sys/utsname.h>
 #import <sys/stat.h>
 #import <unistd.h>
@@ -730,9 +731,12 @@ static NSArray<NSString *> *wq_lab_strings_containing(NSData *data, NSArray<NSSt
                 NSString *lower = current.lowercaseString;
                 for (NSString *keyword in keywords) {
                     if ([lower containsString:keyword]) {
-                        if (![seen containsObject:current]) {
-                            [seen addObject:current];
-                            [matches addObject:current];
+                        // A copy: current is cleared for the next run, and a
+                        // mutable string stored by reference arrives empty.
+                        NSString *snapshot = [current copy];
+                        if (![seen containsObject:snapshot]) {
+                            [seen addObject:snapshot];
+                            [matches addObject:snapshot];
                         }
                         break;
                     }
@@ -777,6 +781,66 @@ static void wq_lab_dump_profile(NSMutableArray<NSString *> *lines, NSString *pat
     wq_lab_emit(lines, @"INFO profile policy lines: %lu", (unsigned long)printed);
 }
 
+// The printable runs around one offset of a large buffer: the neighbours of
+// a hit name what the code around it reads.
+static NSArray<NSString *> *wq_lab_runs_around(const char *bytes, NSUInteger length,
+                                               NSUInteger offset, NSUInteger radius, NSUInteger cap)
+{
+    NSUInteger from = offset > radius ? offset - radius : 0;
+    NSUInteger to = MIN(length, offset + radius);
+    NSMutableArray<NSString *> *runs = [NSMutableArray array];
+    NSMutableString *current = [NSMutableString stringWithCapacity:64];
+    for (NSUInteger i = from; i <= to && runs.count < cap; i++) {
+        unsigned char c = i < to ? (unsigned char)bytes[i] : 0;
+        if (c >= 0x20 && c < 0x7f) {
+            [current appendFormat:@"%c", (char)c];
+        } else {
+            if (current.length >= 4) [runs addObject:[current copy]];
+            [current setString:@""];
+        }
+    }
+    return runs;
+}
+
+// The 1011 gate's strings live in the dyld shared cache: the on-disk daemon
+// binary is a thin stub (iOS keeps the real images in the cache), and a
+// per-byte run extractor is far too slow for a multi-gigabyte file. memmem
+// is fast; each hit is reported with the printable runs around it.
+static void wq_lab_scan_cache(NSMutableArray<NSString *> *lines, NSString *path)
+{
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    if (!data.length) {
+        wq_lab_emit(lines, @"MISS cache %@ (unreadable)", path);
+        return;
+    }
+    wq_lab_emit(lines, @"HIT cache %@ (%.0f MB)", path, data.length / 1048576.0);
+    const char *bytes = (const char *)data.bytes;
+    NSUInteger length = data.length;
+    for (NSString *pattern in @[@"Access was denied",
+                                @"VCVoiceShortcutsErrorDomain",
+                                @"bookmarks.app-scope",
+                                @"FileBookmarks",
+                                @"issue-extension",
+                                @"resolveFilePath"]) {
+        const char *needle = pattern.UTF8String;
+        size_t needleLength = strlen(needle);
+        const char *cursor = bytes;
+        NSUInteger remaining = length;
+        NSUInteger hits = 0;
+        while (hits < 2 && remaining >= needleLength) {
+            const char *found = memmem(cursor, remaining, needle, needleLength);
+            if (!found) break;
+            hits++;
+            NSUInteger offset = (NSUInteger)(found - bytes);
+            for (NSString *run in wq_lab_runs_around(bytes, length, offset, 200, 8))
+                wq_lab_emit(lines, @"INFO cache ctx [%@]: %@", pattern, run);
+            cursor = found + needleLength;
+            remaining = length - (NSUInteger)(cursor - bytes);
+        }
+        wq_lab_emit(lines, @"INFO cache \"%@\": %lu hits", pattern, (unsigned long)hits);
+    }
+}
+
 // The daemon's own files and the one ungated-looking method. The app reads
 // the system volume directly — the VoiceShortcuts framework dlopens
 // successfully, which proves it — so this needs no grant. The sandbox profile
@@ -806,6 +870,8 @@ static void wq_lab_daemon_files(NSMutableArray<NSString *> *lines, CFAbsoluteTim
             id program = [(NSDictionary *)object objectForKey:@"ProgramArguments"];
             if ([program isKindOfClass:NSArray.class] && [(NSArray *)program count])
                 daemonPath = [(NSArray *)program firstObject];
+            if (!text)
+                wq_lab_emit(lines, @"INFO plist keys (binary): %@", [(NSDictionary *)object allKeys]);
         }
         break;
     }
@@ -818,6 +884,7 @@ static void wq_lab_daemon_files(NSMutableArray<NSString *> *lines, CFAbsoluteTim
         struct dirent *e;
         while ((e = readdir(dir))) {
             if (e->d_namlen == 1 && e->d_name[0] == '.') continue;
+            if (e->d_namlen == 2 && e->d_name[0] == '.' && e->d_name[1] == '.') continue;
             NSString *name = [NSFileManager.defaultManager
                 stringWithFileSystemRepresentation:e->d_name length:e->d_namlen];
             if (name) [names addObject:name];
@@ -849,15 +916,19 @@ static void wq_lab_daemon_files(NSMutableArray<NSString *> *lines, CFAbsoluteTim
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
     if (daemonPath.length) [candidates addObject:daemonPath];
     [candidates addObjectsFromArray:@[@"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/Support/siriactionsd",
+                                      @"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/VoiceShortcuts",
                                       @"/usr/sbin/siriactionsd",
                                       @"/usr/libexec/siriactionsd",
                                       @"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/Versions/A/Support/siriactionsd",
                                       @"/System/Library/PrivateFrameworks/VoiceShortcuts.framework/siriactionsd"]];
+    NSMutableSet<NSString *> *scanned = [NSMutableSet set];
     for (NSString *path in candidates) {
         if (CFAbsoluteTimeGetCurrent() > deadline) {
             wq_lab_emit(lines, @"INFO binary probes stopped (time budget)");
             break;
         }
+        if ([scanned containsObject:path]) continue;
+        [scanned addObject:path];
         struct stat st;
         if (lstat(path.fileSystemRepresentation, &st) != 0) continue;
         NSData *data = [NSData dataWithContentsOfFile:path];
@@ -875,8 +946,40 @@ static void wq_lab_daemon_files(NSMutableArray<NSString *> *lines, CFAbsoluteTim
         wq_lab_emit(lines, @"INFO gate strings: %lu matches", (unsigned long)matches.count);
         for (NSString *match in matches)
             wq_lab_emit(lines, @"INFO gate: %@", match.length > 180 ? [match substringToIndex:180] : match);
-        break;
     }
+    // The real code lives in the dyld shared cache, not in the stubs.
+    BOOL foundCacheDir = NO;
+    for (NSString *dyld in @[@"/System/Library/dyld", @"/System/Library/Caches/com.apple.dyld"]) {
+        DIR *cacheDir = opendir(dyld.fileSystemRepresentation);
+        if (!cacheDir) continue;
+        foundCacheDir = YES;
+        NSMutableArray<NSString *> *caches = [NSMutableArray array];
+        struct dirent *e;
+        while ((e = readdir(cacheDir))) {
+            if (e->d_namlen == 1 && e->d_name[0] == '.') continue;
+            if (e->d_namlen == 2 && e->d_name[0] == '.' && e->d_name[1] == '.') continue;
+            NSString *name = [NSFileManager.defaultManager
+                stringWithFileSystemRepresentation:e->d_name length:e->d_namlen];
+            if (name && [name containsString:@"cache"])
+                [caches addObject:[dyld stringByAppendingPathComponent:name]];
+        }
+        closedir(cacheDir);
+        wq_lab_emit(lines, @"INFO %@: %lu cache files", dyld, (unsigned long)caches.count);
+        NSString *best = nil;
+        off_t bestSize = 0;
+        for (NSString *cache in caches) {
+            struct stat st;
+            if (lstat(cache.fileSystemRepresentation, &st) != 0) continue;
+            wq_lab_emit(lines, @"INFO cache file %@ (%.0f MB)", cache, st.st_size / 1048576.0);
+            if (st.st_size > bestSize) { bestSize = st.st_size; best = cache; }
+        }
+        if (best) {
+            wq_lab_scan_cache(lines, best);
+            break;
+        }
+    }
+    if (!foundCacheDir)
+        wq_lab_emit(lines, @"MISS dyld directories (both unreadable)");
     // The argument-format brute force.
     NSData *plists = [NSPropertyListSerialization dataWithPropertyList:@[@"/private/var/log"]
                                                                 format:NSPropertyListBinaryFormat_v1_0
