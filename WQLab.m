@@ -123,6 +123,26 @@ static void wq_lab_environment(NSMutableArray<NSString *> *lines)
     BOOL connected = wq_hotdog_lab_connect(&error);
     wq_lab_emit(lines, @"INFO siriactionsd connection=%@%@", connected ? @"ok" : @"failed",
                 error ? [NSString stringWithFormat:@" (%@)", error] : @"");
+
+    // The client side of the daemon's gate. The daemon's embedded entitlements
+    // name com.apple.security.files.bookmarks.app-scope; whether the app holds
+    // it is the other half of the 1011 question.
+    typedef struct __SecTask *WQEntTaskRef;
+    extern WQEntTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
+    extern CFTypeRef SecTaskCopyValueForEntitlement(WQEntTaskRef task, CFStringRef entitlement,
+                                                    CFErrorRef *error);
+    WQEntTaskRef task = SecTaskCreateFromSelf(kCFAllocatorDefault);
+    for (NSString *key in @[@"com.apple.security.files.bookmarks.app-scope",
+                            @"com.apple.developer.siri",
+                            @"com.apple.security.application-groups",
+                            @"application-identifier"]) {
+        CFTypeRef value = task ? SecTaskCopyValueForEntitlement(task, (__bridge CFStringRef)key, NULL) : NULL;
+        NSString *shown = value ? [(__bridge id)value description] : nil;
+        wq_lab_emit(lines, @"INFO app entitlement %@: %@", key,
+                    shown ? (shown.length > 120 ? [shown substringToIndex:120] : shown) : @"(absent)");
+        if (value) CFRelease(value);
+    }
+    if (task) CFRelease(task);
 }
 
 // The control the experiments are gated on: a carrier and the service. The
@@ -693,6 +713,14 @@ static void wq_lab_xpc_methods(NSMutableArray<NSString *> *lines, CFAbsoluteTime
                          @"createBookmarkWithBookmarkableString:path:workflowID:completion:",
                          @[path, path, @"wqlab"], budget);
     }
+    // The gate may be client-wide rather than path-scoped: ask for the app's
+    // own container too. A denial here like the others points at the client's
+    // entitlements, not at the path.
+    NSString *home = NSHomeDirectory();
+    if (home.length) {
+        wq_lab_xpc_probe(lines, [@"resolveFilePath " stringByAppendingString:home],
+                         @"resolveFilePath:workflowID:completion:", @[home, @"wqlab"], budget);
+    }
     wq_lab_xpc_probe(lines, @"createBookmarkWithURL /System/Library/Frameworks",
                      @"createBookmarkWithURL:workflowID:completion:",
                      @[[NSURL fileURLWithPath:@"/System/Library/Frameworks"], @"wqlab"], budget);
@@ -872,6 +900,14 @@ static void wq_lab_daemon_files(NSMutableArray<NSString *> *lines, CFAbsoluteTim
                 daemonPath = [(NSArray *)program firstObject];
             if (!text)
                 wq_lab_emit(lines, @"INFO plist keys (binary): %@", [(NSDictionary *)object allKeys]);
+            // The values that name the daemon's world: which user it runs as,
+            // its environment, its mach services.
+            for (NSString *key in @[@"UserName", @"EnvironmentVariables", @"MachServices", @"Label"]) {
+                id value = [(NSDictionary *)object objectForKey:key];
+                if (!value) continue;
+                NSString *shown = [value description];
+                wq_lab_emit(lines, @"INFO plist %@: %@", key, shown.length > 180 ? [shown substringToIndex:180] : shown);
+            }
         }
         break;
     }
@@ -946,40 +982,69 @@ static void wq_lab_daemon_files(NSMutableArray<NSString *> *lines, CFAbsoluteTim
         wq_lab_emit(lines, @"INFO gate strings: %lu matches", (unsigned long)matches.count);
         for (NSString *match in matches)
             wq_lab_emit(lines, @"INFO gate: %@", match.length > 180 ? [match substringToIndex:180] : match);
+        // The daemon's full embedded entitlements: the code signature stores
+        // them as XML, so every <key> line is one entitlement the daemon
+        // holds — its real ceiling, profile or no profile. Slice from the
+        // first <key> to the end of that XML document and dump the runs.
+        const char *bytes = (const char *)data.bytes;
+        const char *firstKey = memmem(bytes, data.length, "<key>", 5);
+        if (firstKey) {
+            NSUInteger keyOffset = (NSUInteger)(firstKey - bytes);
+            const char *cursor = firstKey;
+            NSUInteger remaining = data.length - keyOffset;
+            const char *end = memmem(cursor, remaining, "</plist>", 8);
+            NSUInteger endOffset = end ? (NSUInteger)(end - bytes) + 8 : MIN(data.length, keyOffset + 4000);
+            // Scan exactly the XML slice: the runs before the first key are
+            // code-signature noise that would eat the cap.
+            for (NSString *run in wq_lab_runs_around(bytes + keyOffset, endOffset - keyOffset, 0,
+                                                      endOffset - keyOffset, 40))
+                wq_lab_emit(lines, @"INFO daemon entitlement: %@", run.length > 1000 ? [run substringToIndex:1000] : run);
+        } else {
+            wq_lab_emit(lines, @"MISS daemon entitlements (no <key> in the binary)");
+        }
     }
-    // The real code lives in the dyld shared cache, not in the stubs.
-    BOOL foundCacheDir = NO;
-    for (NSString *dyld in @[@"/System/Library/dyld", @"/System/Library/Caches/com.apple.dyld"]) {
+    // The real code lives in the dyld shared cache, not in the stubs. Both
+    // standard directories were unreadable on iOS 27 (with no errno reported);
+    // search the Cryptexes and the Caches directory too, and name every entry.
+    NSString *bestCache = nil;
+    off_t bestCacheSize = 0;
+    for (NSString *dyld in @[@"/System/Library/dyld",
+                             @"/System/Library/Caches/com.apple.dyld",
+                             @"/System/Cryptexes/System/Library/dyld",
+                             @"/System/Cryptexes/System",
+                             @"/System/Library/Caches"]) {
         DIR *cacheDir = opendir(dyld.fileSystemRepresentation);
-        if (!cacheDir) continue;
-        foundCacheDir = YES;
-        NSMutableArray<NSString *> *caches = [NSMutableArray array];
+        if (!cacheDir) {
+            wq_lab_emit(lines, @"MISS dyld dir %@ (errno %d)", dyld, errno);
+            continue;
+        }
+        NSUInteger entries = 0;
         struct dirent *e;
         while ((e = readdir(cacheDir))) {
             if (e->d_namlen == 1 && e->d_name[0] == '.') continue;
             if (e->d_namlen == 2 && e->d_name[0] == '.' && e->d_name[1] == '.') continue;
             NSString *name = [NSFileManager.defaultManager
                 stringWithFileSystemRepresentation:e->d_name length:e->d_namlen];
-            if (name && [name containsString:@"cache"])
-                [caches addObject:[dyld stringByAppendingPathComponent:name]];
+            if (!name) continue;
+            NSString *full = [dyld stringByAppendingPathComponent:name];
+            struct stat st;
+            BOOL statOK = lstat(full.fileSystemRepresentation, &st) == 0;
+            if (statOK && entries < 40)
+                wq_lab_emit(lines, @"INFO dyld entry %@ (%.0f KB)", full, st.st_size / 1024.0);
+            entries++;
+            if (statOK && [name.lowercaseString containsString:@"cache"] && st.st_size > bestCacheSize) {
+                bestCacheSize = st.st_size;
+                bestCache = full;
+            }
         }
         closedir(cacheDir);
-        wq_lab_emit(lines, @"INFO %@: %lu cache files", dyld, (unsigned long)caches.count);
-        NSString *best = nil;
-        off_t bestSize = 0;
-        for (NSString *cache in caches) {
-            struct stat st;
-            if (lstat(cache.fileSystemRepresentation, &st) != 0) continue;
-            wq_lab_emit(lines, @"INFO cache file %@ (%.0f MB)", cache, st.st_size / 1048576.0);
-            if (st.st_size > bestSize) { bestSize = st.st_size; best = cache; }
-        }
-        if (best) {
-            wq_lab_scan_cache(lines, best);
-            break;
-        }
+        wq_lab_emit(lines, @"INFO dyld dir %@: %lu entries", dyld, (unsigned long)entries);
     }
-    if (!foundCacheDir)
-        wq_lab_emit(lines, @"MISS dyld directories (both unreadable)");
+    if (bestCache) {
+        wq_lab_scan_cache(lines, bestCache);
+    } else {
+        wq_lab_emit(lines, @"MISS dyld shared cache (no cache-named file found)");
+    }
     // The argument-format brute force.
     NSData *plists = [NSPropertyListSerialization dataWithPropertyList:@[@"/private/var/log"]
                                                                 format:NSPropertyListBinaryFormat_v1_0

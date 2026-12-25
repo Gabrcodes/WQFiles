@@ -24,9 +24,11 @@
  //      createBookmark…, requestSandboxExtension…, the Podcasts database
  //      URL), which may grant what the FileProvider namespace cannot;
  //    - the daemon's own files: its launchd plist, its sandbox profile (the
- //      hard ceiling of what it can grant) and its binary's gate strings;
- //      the dyld shared cache (where the real code lives, not in the stub),
- //      plus argument formats for requestSandboxExtensionForAccessResources:;
+ //      hard ceiling of what it can grant), its embedded entitlements (the
+ //      code signature's XML) and its binary's gate strings; the app's own
+ //      entitlements (the client side of the gate); the dyld shared cache
+ //      (where the real code lives, not in the stub), plus argument formats
+ //      for requestSandboxExtensionForAccessResources:;
  //    - the container manager library, with and without a class filter;
 //    - plain-bookmark probes: paths outside /private/var/mobile;
 //    - mach-service probes: sandbox_check plus a connection attempt for a
